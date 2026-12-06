@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>门店组件库 · 长沙特产店</title>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body { margin: 0; background: #f5f3eb; color: #20382e; font: 1rem/1.55 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+    main { max-width: 72rem; margin: auto; padding: clamp(1.25rem, 5vw, 4rem); }
+    header { border-bottom: 1px solid #aab6a9; padding-bottom: 1.5rem; }
+    header nav { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1.5rem; }
+    h1 { margin: 1rem 0 .4rem; font-size: clamp(2rem, 6vw, 3.75rem); line-height: 1.2; }
+    p { margin: 0; color: #4c6155; }
+    a { color: #254839; text-underline-offset: .25em; }
+    .filters { display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; align-items: end; gap: .65rem 1rem; margin-block: 1.5rem .6rem; }
+    .filters > label { min-width: 0; }
+    .filters #count { display: flex; align-items: center; min-height: 44px; font-size: .9rem; }
+    @media (max-width: 42rem) {
+      .filters { grid-template-columns: minmax(0, 1fr) auto; }
+      .filters > label { grid-column: 1 / -1; }
+    }
+    @media (max-width: 31rem) {
+      .filters { grid-template-columns: minmax(0, 1fr); }
+      .filters #count { min-height: 0; }
+    }
+    .category-filter { min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0; }
+    .category-filter legend { padding: 0; margin-bottom: .25rem; font-size: .9rem; font-weight: 600; }
+    .category-options { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .category-options label { display: flex; flex: none; align-items: center; gap: .32rem; min-height: 44px; white-space: nowrap; padding: .45rem .65rem; border: 1px solid #aab6a9; border-radius: .4rem; background: #fffdf6; cursor: pointer; }
+    .category-options label:has(input:checked) { border-color: #496651; background: #e3ecdf; }
+    .category-options input { min-height: 0; margin: 0; accent-color: #254839; }
+    label { display: grid; gap: .25rem; font-size: .9rem; font-weight: 600; }
+    input, select { min-width: 0; min-height: 44px; font: inherit; color: inherit; background: #fffdf6; border: 1px solid #728777; border-radius: .4rem; padding: .55rem .75rem; }
+    :focus-visible { outline: 3px solid #886347; outline-offset: 3px; }
+    #catalog { list-style: none; padding: 0; display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+    .card { display: grid; align-content: start; gap: .35rem; width: 100%; height: 100%; padding: .65rem .8rem .85rem; text-align: left; }
+    button { cursor: pointer; font: inherit; color: inherit; background: #fffdf6; border: 1px solid #aab6a9; border-radius: .45rem; padding: .55rem .85rem; }
+    button:hover { border-color: #496651; background: #edf0e6; }
+    button:disabled { cursor: default; opacity: .55; }
+    .card-preview { display: grid; place-items: center; position: relative; aspect-ratio: 8 / 5; width: 100%; margin-bottom: .3rem; overflow: hidden; background: #f3f4eb; border-radius: .35rem; color: #4c6155; font-size: .8rem; }
+    .card-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    iframe.thumbnail-renderer { position: fixed; left: -10000px; top: 0; width: 480px; height: 300px; pointer-events: none; }
+    .name { font-weight: 700; font-size: 1.12rem; }
+    .spec { color: #4c6155; font-size: .88rem; font-variant-numeric: tabular-nums; }
+    .swatches { display: flex; gap: .3rem; align-items: center; min-height: 1.2rem; font-size: .8rem; color: #4c6155; }
+    .swatch { width: 1.25rem; height: 1.25rem; border-radius: .25rem; border: 1px solid #0003; }
+    dialog { width: min(58rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); background: #fffdf6; color: inherit; border: 1px solid #aab6a9; border-radius: .75rem; padding: clamp(1rem,3vw,1.7rem); }
+    dialog::backdrop { background: #182b24a8; }
+    .dialog-header { display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start; }
+    .dialog-header h2 { margin: 0; }
+    .detail-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 1.2rem; margin-block: 1.15rem; }
+    iframe { display: block; width: 100%; height: clamp(15rem, 44vh, 26rem); border: 1px solid #cbd2c6; border-radius: .5rem; background: #f1f3ea; }
+    .viewer p { margin-top: .4rem; }
+    fieldset { margin: 0 0 .8rem; padding: .75rem; border: 1px solid #aab6a9; border-radius: .45rem; }
+    legend { font-weight: 650; }
+    .color-row { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+    input[type="color"] { width: 3rem; padding: .24rem; }
+    #publish { background: #254839; color: white; }
+    #usage { margin: .5rem 0; padding-inline-start: 1.2rem; }
+    #save-status { min-height: 1.55em; margin-top: .4rem; }
+    @media (max-width: 650px) { .detail-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <nav aria-label="组件库导航">
+        <a href="../index.html">← 返回门店首页</a>
+      </nav>
+      <h1>门店组件库</h1>
+      <p>浏览可跨店复用的陈列、家具和设备，点击卡片查看详情。</p>
+    </header>
+    <div class="filters">
+      <label>搜索组件<input id="search" type="search" placeholder="名称、组件 ID 或门店"></label>
+      <fieldset class="category-filter"><legend>类别</legend><div id="category" class="category-options"></div></fieldset>
+      <p id="count" role="status"></p>
+    </div>
+    <ul id="catalog" aria-label="组件列表"></ul>
+  </main>
+  <dialog aria-labelledby="detail-name">
+    <div class="dialog-header">
+      <div><h2 id="detail-name"></h2><p id="detail-spec" class="spec"></p></div>
+      <form method="dialog"><button>关闭</button></form>
+    </div>
+    <div class="detail-grid">
+      <div class="viewer">
+        <iframe title="组件三维预览"></iframe>
+        <p class="spec">拖动旋转，滚轮缩放</p>
+      </div>
+      <form id="style-form">
+        <fieldset>
+          <legend>组件样式</legend>
+          <div class="color-row">
+            <label for="body-color"><span>主体色</span><input id="body-color" type="color" value="#946640" disabled></label>
+            <label><span>自定义主体色</span><input type="checkbox" data-color="body"></label>
+          </div>
+          <div class="color-row" id="accent-row">
+            <label for="accent-color"><span>辅色</span><input id="accent-color" type="color" value="#254738" disabled></label>
+            <label><span>自定义辅色</span><input type="checkbox" data-color="accent"></label>
+          </div>
+          <label>表面效果<select id="finish">
+            <option value="">继承原材质</option><option value="matte">纯色哑光</option><option value="grain">木纹</option>
+          </select></label>
+        </fieldset>
+        <button id="publish" type="submit" disabled>保存并更新模型</button>
+        <button id="reset" type="button">恢复继承</button>
+        <p id="save-status" class="spec" role="status"></p>
+      </form>
+    </div>
+    <strong>引用门店</strong>
+    <ul id="usage"></ul>
+  </dialog>
+  <script src="组件目录.js"></script>
+  <script src="组件管理.js"></script>
+</body>
+</html>

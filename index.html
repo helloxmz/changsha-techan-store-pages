@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>门店设计 · 长沙特产店</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      color: #20382e;
+      background: #f5f3eb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main {
+      max-width: 64rem;
+      margin-inline: auto;
+      padding: clamp(2.5rem, 8vw, 6rem) clamp(1.25rem, 5vw, 3rem);
+    }
+    .brand { color: #536759; font-size: .9rem; letter-spacing: .12em; }
+    h1 { margin: .6rem 0 0; font-size: clamp(2.5rem, 7vw, 4.75rem); line-height: 1.12; }
+    .stores { margin-block-start: clamp(2rem, 6vw, 4rem); }
+    article {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem 2rem;
+      border-block-start: 1px solid #aab6a9;
+      padding-block: 1.5rem;
+    }
+    article:last-child { border-block-end: 1px solid #aab6a9; }
+    h2 { margin: 0; font-size: clamp(1.2rem, 3vw, 1.55rem); line-height: 1.4; }
+    nav { display: flex; flex-wrap: wrap; gap: .65rem; }
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: .65rem;
+      min-height: 44px;
+      padding: .55rem .85rem;
+      border: 1px solid #506f5d;
+      border-radius: .35rem;
+      color: #254839;
+      text-decoration: none;
+      font-weight: 650;
+    }
+    a.model { background: #254839; color: #fffdf5; }
+    a:hover { background: #dce7db; }
+    a.model:hover { background: #396451; }
+    a:focus-visible { outline: 3px solid #886347; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="brand">长沙特产店</span>
+      <h1>门店设计</h1>
+      <p><a href="./组件库/index.html">门店组件库 <span aria-hidden="true">→</span></a></p>
+    </header>
+    <section class="stores" aria-label="门店列表">
+      <!-- 新增门店时，在这里加一组门店名称和平面、模型的相对链接。 -->
+      <article>
+        <h2 id="huangxing-store">长沙黄兴广场沃尔玛侧街店</h2>
+        <nav aria-labelledby="huangxing-store">
+          <a href="./门店/长沙黄兴广场沃尔玛侧街店/DEV/平面.html">平面设计 <span aria-hidden="true">→</span></a>
+          <a class="model" href="./门店/长沙黄兴广场沃尔玛侧街店/DEV/模型.html">3D 模型 <span aria-hidden="true">→</span></a>
+        </nav>
+      </article>
+    </section>
+  </main>
+</body>
+</html>
