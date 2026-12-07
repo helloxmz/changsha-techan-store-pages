@@ -159,120 +159,15 @@
   </style>
 </head>
 <body>
-  <main>
-    <header>
-      <span class="brand">长沙特产店</span>
-      <h1>门店设计</h1>
-      <p><a href="./组件库/index.html">门店组件库 <span aria-hidden="true">→</span></a></p>
-    </header>
-    <section class="stores" aria-label="门店列表"></section>
-    <details id="database-publisher">
-      <summary>发布到 GitHub</summary>
-      <form id="publish-database">
-        <p id="draft-status" role="status"></p>
-        <div class="publish-fields">
-          <label class="publish-field">
-            <span>SQLite 文件 <span class="optional">（可选）</span></span>
-            <input name="database" type="file" accept=".sqlite,.sqlite3,.db">
-          </label>
-          <label class="publish-field">
-            <span>GitHub 令牌</span>
-            <input name="token" type="password" autocomplete="off" required aria-describedby="token-help">
-            <small id="token-help">此仓库的 Contents 读写权限</small>
-          </label>
-        </div>
-        <p class="publish-help">发布会替换 main 分支中的整份门店设计数据库。</p>
-        <div class="publish-actions">
-          <button type="submit" disabled>发布整份 SQLite</button>
-          <button type="button" id="discard-draft" hidden>丢弃本地草稿</button>
-        </div>
-        <p id="publish-result" role="status"></p>
-      </form>
-    </details>
-    <template id="store-template">
-      <article>
-        <iframe class="store-preview" loading="lazy"></iframe>
-        <div class="store-details">
-          <h2></h2>
-          <nav>
-            <a>平面设计 <span aria-hidden="true">→</span></a>
-            <a class="model">完整 3D 模型 <span aria-hidden="true">→</span></a>
-          </nav>
-        </div>
-      </article>
-    </template>
-  </main>
-  <script src="数据/本地预览.js"></script>
-<script type="module">
-    import {listStores, showDataError, readDraft, discardDraft, publishDatabase} from './数据/读取数据.js';
-    try {
-      const list = document.querySelector('.stores');
-      for (const [index, name] of (await listStores()).entries()) {
-        const article = document.querySelector('#store-template').content.cloneNode(true);
-        const heading = article.querySelector('h2');
-        heading.textContent = name;
-        heading.id = 'store-' + index;
-        article.querySelector('nav').setAttribute('aria-labelledby', heading.id);
-        const [plan, model] = article.querySelectorAll('a');
-        const directory = './门店/' + encodeURIComponent(name) + '/DEV/';
-        plan.href = directory + '平面.html';
-        model.href = directory + '模型.html';
-        const preview = article.querySelector('.store-preview');
-        preview.title = name + ' 3D 预览，可拖动旋转';
-        preview.src = model.href + '?store-preview';
-        list.append(article);
-      }
-      const form = document.querySelector('#publish-database');
-      const result = document.querySelector('#publish-result');
-      const discard = document.querySelector('#discard-draft');
-      const button = form.querySelector('[type=submit]');
-      function refreshDraft() {
-        const pending = Boolean(readDraft());
-        discard.hidden = !pending;
-        document.querySelector('#draft-status').textContent = pending
-          ? '已检测到本地 SQLite 草稿。选择文件会改为发布该文件。'
-          : '当前没有本地草稿。可选择一份 SQLite 文件发布。';
-        button.disabled = !pending && !form.elements.database.files.length;
-      }
-      function updateControls() {
-        if (!button.dataset.publishing) refreshDraft();
-      }
-      refreshDraft();
-      addEventListener('pageshow', updateControls);
-      addEventListener('storage', updateControls);
-      form.elements.database.addEventListener('change', updateControls);
-      discard.addEventListener('click', () => {
-        if (confirm('丢弃浏览器里的未发布 SQLite 草稿？')) {
-          discardDraft();
-          refreshDraft();
-        }
-      });
-      form.addEventListener('submit', async event => {
-        event.preventDefault();
-        if (button.disabled) return;
-        button.disabled = discard.disabled = true;
-        button.dataset.publishing = 'true';
-        const token = form.elements.token.value.trim();
-        const [file] = form.elements.database.files;
-        form.elements.token.value = '';
-        result.textContent = '正在验证并提交 SQLite…';
-        try {
-          const sha = await publishDatabase(token, file);
-          result.textContent = sha
-            ? '已提交 ' + sha.slice(0, 7) + '，等待 GitHub Pages 部署。'
-            : 'GitHub 上已经是这份数据库。';
-          form.elements.database.value = '';
-        } catch (error) {
-          result.textContent = error.message;
-        } finally {
-          delete button.dataset.publishing;
-          discard.disabled = false;
-          refreshDraft();
-        }
-      });
-    } catch (error) {
-      showDataError(error);
-    }
-  </script>
+  <div id="app"></div>
+  <script>
+  if (location.protocol === 'file:') {
+    const notice = document.createElement('p');
+    notice.setAttribute('role', 'status');
+    notice.textContent = '请在项目目录运行 npm run dev，或构建后运行 npm run preview，再打开终端显示的网址。';
+    document.getElementById('app').before(notice);
+  }
+</script>
+  <script type="module" src="./src/Home.jsx"></script>
 </body>
 </html>

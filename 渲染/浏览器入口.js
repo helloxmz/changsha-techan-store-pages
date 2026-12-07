@@ -5,17 +5,17 @@ export async function createRenderer() {
   const renderer = new WebGPURenderer({antialias: true});
   try {
     await renderer.init();
+    if (renderer.backend.isWebGPUBackend) return {renderer, backend: 'WebGPU'};
   } catch (error) {
     console.warn('WebGPU initialization failed. Retrying with WebGL 2.', error);
-    renderer.dispose();
-    const fallback = new WebGPURenderer({antialias: true, forceWebGL: true});
-    await fallback.init();
-    return {renderer: fallback, backend: 'WebGL 2'};
   }
-  return {
-    renderer,
-    backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2',
-  };
+  try {
+    renderer.dispose();
+  } catch (error) {
+    console.warn('Could not dispose the unused renderer.', error);
+  }
+  const {WebGLRenderer} = await import('three');
+  return {renderer: new WebGLRenderer({antialias: true}), backend: 'WebGL 2'};
 }
 
 export function loadEnhancedRendering({webgpu = false} = {}) {

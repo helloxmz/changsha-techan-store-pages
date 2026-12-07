@@ -65,64 +65,15 @@
   </style>
 </head>
 <body>
-  <main>
-    <header>
-      <nav aria-label="组件库导航">
-        <a href="../index.html">← 返回门店首页</a>
-      </nav>
-      <h1>门店组件库</h1>
-      <p>浏览可跨店复用的陈列、家具和设备，点击卡片查看详情。</p>
-    </header>
-    <div class="filters">
-      <label>搜索组件<input id="search" type="search" placeholder="名称、组件 ID 或门店"></label>
-      <fieldset class="category-filter"><legend>类别</legend><div id="category" class="category-options"></div></fieldset>
-      <p id="count" role="status"></p>
-    </div>
-    <ul id="catalog" aria-label="组件列表"></ul>
-  </main>
-  <dialog aria-labelledby="detail-name">
-    <div class="dialog-header">
-      <div><h2 id="detail-name"></h2><p id="detail-spec" class="spec"></p></div>
-      <form method="dialog"><button>关闭</button></form>
-    </div>
-    <div class="detail-grid">
-      <div class="viewer">
-        <iframe title="组件三维预览"></iframe>
-        <p class="spec">拖动旋转，滚轮缩放</p>
-      </div>
-      <form id="style-form">
-        <fieldset>
-          <legend>组件样式</legend>
-          <div class="color-row">
-            <label for="body-color"><span>主体色</span><input id="body-color" type="color" value="#946640" disabled></label>
-            <label><span>自定义主体色</span><input type="checkbox" data-color="body"></label>
-          </div>
-          <div class="color-row" id="accent-row">
-            <label for="accent-color"><span>辅色</span><input id="accent-color" type="color" value="#254738" disabled></label>
-            <label><span>自定义辅色</span><input type="checkbox" data-color="accent"></label>
-          </div>
-          <label>表面效果<select id="finish">
-            <option value="">继承原材质</option><option value="matte">纯色哑光</option><option value="grain">木纹</option>
-          </select></label>
-        </fieldset>
-        <button id="save-draft" type="submit" disabled>保存到 SQLite 草稿</button>
-        <button id="reset" type="button">恢复继承</button>
-        <p id="save-status" class="spec" role="status"></p>
-      </form>
-    </div>
-    <strong>引用门店</strong>
-    <ul id="usage"></ul>
-  </dialog>
-  <script src="../数据/本地预览.js"></script>
-<script type="module">
-    import {loadDesign, loadScript, saveComponentDraft, showDataError} from '../数据/读取数据.js';
-    try {
-      await loadDesign();
-      globalThis.saveComponentDraft = saveComponentDraft;
-      await loadScript('./组件管理.js');
-    } catch (error) {
-      showDataError(error);
-    }
-  </script>
+  <div id="app"></div>
+  <script>
+  if (location.protocol === 'file:') {
+    const notice = document.createElement('p');
+    notice.setAttribute('role', 'status');
+    notice.textContent = '请在项目目录运行 npm run dev，或构建后运行 npm run preview，再打开终端显示的网址。';
+    document.getElementById('app').before(notice);
+  }
+</script>
+  <script type="module" src="../src/Catalog.jsx"></script>
 </body>
 </html>

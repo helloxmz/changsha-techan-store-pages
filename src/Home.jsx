@@ -1,0 +1,119 @@
+import {useEffect, useRef, useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {listStores, readDraft, discardDraft, publishDatabase} from '../数据/读取数据.js';
+
+function Home() {
+  const [stores, setStores] = useState([]);
+  const [ready, setReady] = useState(false);
+  const [draft, setDraft] = useState(() => Boolean(readDraft()));
+  const [file, setFile] = useState();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState('');
+  const [error, setError] = useState(false);
+  const publishing = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    const refreshDraft = () => setDraft(Boolean(readDraft()));
+    listStores().then(names => {
+      if (active) {
+        setStores(names);
+        setReady(true);
+      }
+    }, error => {
+      console.error(error);
+      if (active) setError(true);
+    });
+    window.addEventListener('pageshow', refreshDraft);
+    window.addEventListener('storage', refreshDraft);
+    return () => {
+      active = false;
+      window.removeEventListener('pageshow', refreshDraft);
+      window.removeEventListener('storage', refreshDraft);
+    };
+  }, []);
+
+  function discard() {
+    if (publishing.current || !confirm('丢弃浏览器里的未发布 SQLite 草稿？')) return;
+    discardDraft();
+    setDraft(false);
+  }
+
+  async function publish(event) {
+    event.preventDefault();
+    if (publishing.current || !ready || (!draft && !file)) return;
+    const {token, database} = event.currentTarget.elements;
+    const credential = token.value.trim();
+    token.value = '';
+    if (!credential) {
+      setResult('请输入 GitHub 令牌。');
+      return;
+    }
+    publishing.current = true;
+    setBusy(true);
+    setResult('正在验证并提交 SQLite…');
+    try {
+      const sha = await publishDatabase(credential, file);
+      setResult(sha ? '已提交 ' + sha.slice(0, 7) + '，等待 GitHub Pages 部署。' : 'GitHub 上已经是这份数据库。');
+      database.value = '';
+      setFile(undefined);
+    } catch (error) {
+      setResult(error.message);
+    } finally {
+      setDraft(Boolean(readDraft()));
+      publishing.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+  <main>
+    {error && <p role="alert">无法读取 SQLite 数据。请通过网站地址打开页面并刷新重试。</p>}
+    <header>
+      <span className="brand">长沙特产店</span>
+      <h1>门店设计</h1>
+      <p><a href="./组件库/index.html">门店组件库 <span aria-hidden="true">→</span></a></p>
+    </header>
+    <section className="stores" aria-label="门店列表">
+      {stores.map((name, index) => {
+        const directory = './门店/' + encodeURIComponent(name) + '/DEV/';
+        return <article key={name}>
+          <iframe className="store-preview" loading="lazy" title={name + ' 3D 预览，可拖动旋转'} src={directory + '模型.html?store-preview'} />
+          <div className="store-details">
+            <h2 id={'store-' + index}>{name}</h2>
+            <nav aria-labelledby={'store-' + index}>
+              <a href={directory + '平面.html'}>平面设计 <span aria-hidden="true">→</span></a>
+              <a className="model" href={directory + '模型.html'}>完整 3D 模型 <span aria-hidden="true">→</span></a>
+            </nav>
+          </div>
+        </article>;
+      })}
+    </section>
+    <details id="database-publisher">
+      <summary>发布到 GitHub</summary>
+      <form id="publish-database" onSubmit={publish}>
+        <p id="draft-status" role="status">{draft ? '已检测到本地 SQLite 草稿。选择文件会改为发布该文件。' : '当前没有本地草稿。可选择一份 SQLite 文件发布。'}</p>
+        <div className="publish-fields">
+          <label className="publish-field">
+            <span>SQLite 文件 <span className="optional">（可选）</span></span>
+            <input name="database" type="file" onChange={event => setFile(event.target.files[0])} accept=".sqlite,.sqlite3,.db" />
+          </label>
+          <label className="publish-field">
+            <span>GitHub 令牌</span>
+            <input name="token" type="password" autoComplete="off" required aria-describedby="token-help" />
+            <small id="token-help">此仓库的 Contents 读写权限</small>
+          </label>
+        </div>
+        <p className="publish-help">发布会替换 main 分支中的整份门店设计数据库。</p>
+        <div className="publish-actions">
+          <button type="submit" disabled={busy || !ready || (!draft && !file)}>发布整份 SQLite</button>
+          <button type="button" id="discard-draft" hidden={!draft} disabled={busy} onClick={discard}>丢弃本地草稿</button>
+        </div>
+        <p id="publish-result" role="status">{result}</p>
+      </form>
+    </details>
+  </main>
+  );
+}
+
+createRoot(document.getElementById('app')).render(<Home />);

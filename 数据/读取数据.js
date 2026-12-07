@@ -1,6 +1,6 @@
 const sqlite = loadScript(new URL('./vendor/sql-wasm.js', import.meta.url))
   .then(() => globalThis.initSqlJs({
-  locateFile: file => new URL('./vendor/' + file, import.meta.url).href,
+  locateFile: () => new URL('./vendor/sql-wasm.wasm', import.meta.url).href,
   }));
 
 let loadedBytes;
@@ -39,8 +39,8 @@ export async function listStores() {
 export async function loadDesign(storeName) {
   const database = await openDatabase();
   try {
-    globalThis.previewStore = rows(database, 'SELECT name FROM stores ORDER BY name LIMIT 1')[0]?.[0];
-    globalThis.componentCatalog = rows(database, 'SELECT data FROM components ORDER BY position')
+    const previewStore = rows(database, 'SELECT name FROM stores ORDER BY name LIMIT 1')[0]?.[0];
+    let componentCatalog = rows(database, 'SELECT data FROM components ORDER BY position')
       .map(([data]) => JSON.parse(data));
     if (!storeName) {
       const draft = readDraft();
@@ -48,25 +48,27 @@ export async function loadDesign(storeName) {
         const SQL = await sqlite;
         const draftDatabase = new SQL.Database(decode(draft.content));
         try {
-          globalThis.componentCatalog = rows(draftDatabase, 'SELECT data FROM components ORDER BY position')
+          componentCatalog = rows(draftDatabase, 'SELECT data FROM components ORDER BY position')
             .map(([data]) => JSON.parse(data));
         } finally {
           draftDatabase.close();
         }
       }
     }
-    globalThis.componentUsage = {};
+    const componentUsage = {};
     for (const [id, store, placements] of rows(database,
       'SELECT component_id, store, placements FROM component_usage ORDER BY rowid')) {
-      (globalThis.componentUsage[id] ??= {})[store] = JSON.parse(placements);
+      (componentUsage[id] ??= {})[store] = JSON.parse(placements);
     }
+    let storeData;
     if (storeName) {
       const [[layout]] = rows(database, 'SELECT layout FROM stores WHERE name = ?', [storeName]);
-      globalThis.storeData = JSON.parse(layout);
-      globalThis.storeData.fixtures = rows(database,
+      storeData = JSON.parse(layout);
+      storeData.fixtures = rows(database,
         'SELECT data FROM fixtures WHERE store = ? ORDER BY position', [storeName])
         .map(([data]) => JSON.parse(data));
     }
+    return {previewStore, componentCatalog, componentUsage, storeData};
   } finally {
     database.close();
   }

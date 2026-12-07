@@ -38,9 +38,9 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 ### 当前增强管线与验收
 
-- 项目使用 Three.js r187，优先初始化 `WebGPURenderer`，不可用或初始化失败时回退到 WebGL 2。具体版本以 `package.json` 和锁文件为准。源入口在 `渲染/`，变更依赖或渲染模块后执行 `npm ci`、`npm run build:3d`，并随代码提交供 GitHub Pages 使用的 `渲染/vendor/` 产物。
+- 项目使用 Three.js r187。R3F 挂载场景，优先初始化 WebGPURenderer，无法使用时以 WebGLRenderer 提供 WebGL 2 回退。版本以锁文件为准。开发运行 `npm ci` 和 `npm run dev`，使用 `npm run build` 生成 `dist/`，再用 `npm run preview` 检查生产构建。GitHub Pages 使用 GitHub Actions 工作流部署 `dist/`，保留原有页面 URL。
 - WebGPU 渲染器使用 `setPixelRatio()` 与 `setSize()` 配置画布尺寸。读取初始化后的实际 backend，以此选择阴影设置并在界面标示当前渲染器。首页、组件缩略图和完整模型共享 WebGPU/WebGL 2 兼容路径。
-- 完整模型现有 N8AO、SMAA 与 ACES 管线针对 WebGLRenderer，不能视为 WebGPU 效果。后续新增画质增强须优先采用匹配版本的 TSL/WebGPU 管线，并确保 WebGPU 模式可用。旧的 WebGL 增强只在 WebGL 2 回退环境运行，状态应明确反映实际 backend。
+- WebGPU 写实增强使用 TSL 管线，包含 GTAO、轻微泛光、RoomEnvironment 与 ACES。WebGL 2 回退使用 N8AO、SMAA 和独立的 ACES 通道。
 - 调整材料时按表面性质选属性。真实玻璃才考虑透射，烤漆或釉面才加透明涂层，布帘才试绒面。使用与几何体 UV 匹配的遮蔽贴图，按画面对照调整强度。常规与增强模式用同一视角和配色比较，注意高光过曝、暗部压黑和透明材质异常。
 - 修改点位或绘制代码后验证平面图、完整模型、首页嵌入和组件库全部组件的详情与缩略图。验证 WebGPU 实际 backend、WebGL 2 回退、视角切换、缩放、窗口尺寸变化和重新打开页面。分别报告浏览器测试、手机尺寸模拟和真机性能测试，依据实际测量判断交互开销。
 
@@ -55,3 +55,15 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 3. 安装后检查目标 `SKILL.md`，在当前任务中直接读取并继续。如安装失败，记录实际错误，并结合项目现有实现与对应版本的官方文档继续可完成的工作。
 
 应用技能示例前，核对项目实际使用的 Three.js 版本和渲染器。技能示例可能面向更新版本，采用前验证相关 API 的兼容性。涉及共享绘制逻辑时，验证完整门店模型、首页嵌入预览和组件库预览。
+
+## React 与 React Three Fiber 开发参考
+
+后续 React 开发须先对照以下三个项目，按功能参考其结构，并在涉及 3D 的改动中核对当前 Three.js 与 R3F 版本。
+
+| 参考项目 | 应用范围 |
+| --- | --- |
+| [interior-designer](https://github.com/AakashSanganiNeu/interior-designer) | 平面设计、组件检查面板和 3D 视图的组织方式。页面与场景逻辑分别维护，3D 按需加载。 |
+| [Home_View](https://github.com/lohith9/Home_View) | 平面图和 3D 共用一份设计数据，界面状态与门店设计数据分开。SQLite 是门店数据来源。 |
+| [pmndrs/react-three-examples](https://github.com/pmndrs/react-three-examples) | R3F 场景组件、WebGPU 与 TSL 后期处理、按需渲染和 Pages 子路径部署。核对示例 API 与本项目安装版本。 |
+
+页面和表单由 React 管理，3D 场景由 R3F 挂载。几何、材质和布局算法可复用现有 Three.js 模块。保留已有页面地址、SQLite 草稿与发布流程、WebGPU 优先和 DPR 上限 2。
