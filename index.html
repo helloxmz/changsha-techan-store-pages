@@ -16,21 +16,38 @@
     main {
       max-width: 64rem;
       margin-inline: auto;
-      padding: clamp(2.5rem, 8vw, 6rem) clamp(1.25rem, 5vw, 3rem);
+      padding: clamp(1.25rem, 4vw, 2.75rem) clamp(1rem, 5vw, 3rem);
     }
     .brand { color: #536759; font-size: .9rem; letter-spacing: .12em; }
-    h1 { margin: .6rem 0 0; font-size: clamp(2.5rem, 7vw, 4.75rem); line-height: 1.12; }
-    .stores { margin-block-start: clamp(2rem, 6vw, 4rem); }
+    h1 { margin: .6rem 0 0; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.12; }
+    .stores {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: .85rem;
+      margin-block-start: 1.25rem;
+    }
     article {
+      overflow: hidden;
+      border: 1px solid #b8c3b6;
+      border-radius: .75rem;
+      background: #fffdf6;
+    }
+    .store-preview {
+      display: block;
+      width: 100%;
+      height: clamp(17rem, 46vw, 27rem);
+      border: 0;
+      background: #f0f1e8;
+    }
+    .store-details {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem 2rem;
-      border-block-start: 1px solid #aab6a9;
-      padding-block: 1.5rem;
+      gap: .6rem 1rem;
+      padding: .65rem clamp(.75rem, 2vw, 1.15rem);
+      border-top: 1px solid #d3dbcf;
     }
-    article:last-child { border-block-end: 1px solid #aab6a9; }
     h2 { margin: 0; font-size: clamp(1.2rem, 3vw, 1.55rem); line-height: 1.4; }
     nav { display: flex; flex-wrap: wrap; gap: .65rem; }
     a {
@@ -174,11 +191,14 @@
     </details>
     <template id="store-template">
       <article>
-        <h2></h2>
-        <nav>
-          <a>平面设计 <span aria-hidden="true">→</span></a>
-          <a class="model">3D 模型 <span aria-hidden="true">→</span></a>
-        </nav>
+        <iframe class="store-preview" loading="lazy"></iframe>
+        <div class="store-details">
+          <h2></h2>
+          <nav>
+            <a>平面设计 <span aria-hidden="true">→</span></a>
+            <a class="model">完整 3D 模型 <span aria-hidden="true">→</span></a>
+          </nav>
+        </div>
       </article>
     </template>
   </main>
@@ -197,6 +217,9 @@
         const directory = './门店/' + encodeURIComponent(name) + '/DEV/';
         plan.href = directory + '平面.html';
         model.href = directory + '模型.html';
+        const preview = article.querySelector('.store-preview');
+        preview.title = name + ' 3D 预览，可拖动旋转';
+        preview.src = model.href + '?store-preview';
         list.append(article);
       }
       const form = document.querySelector('#publish-database');

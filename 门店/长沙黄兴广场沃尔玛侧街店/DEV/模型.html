@@ -93,7 +93,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   import {loadDesign, loadScript, showDataError, openPreferences} from '../../../数据/读取数据.js';
   try {
     await loadDesign(decodeURIComponent(location.pathname.split('/').at(-3)));
-    globalThis.modelPreferences = await openPreferences();
+    const embedded = new URLSearchParams(location.search).has('store-preview');
+    globalThis.modelPreferences = embedded ? {} : await openPreferences();
     for (const url of ['../../../组件库/解析组件.js', '布局计算.js', '../../../组件库/绘制柜体.js', '../../../组件库/绘制设备.js', '../../../组件库/绘制长沙墙面.js', '../../../组件库/模型样式.js']) await loadScript(url);
     const script = document.createElement('script');
     script.textContent = document.querySelector('#design-script').textContent;
@@ -105,8 +106,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 <script type="text/plain" id="design-script">
 storeData.fixtures = storeData.fixtures.map(item => resolveFixture(item, storeData.scale));
 const host = document.querySelector('#viewport');
-const previewComponent = new URLSearchParams(location.search).get('component-preview');
-if (previewComponent) document.documentElement.classList.add('component-preview');
+const previewParams = new URLSearchParams(location.search);
+const previewComponent = previewParams.get('component-preview');
+const storePreview = previewParams.has('store-preview');
+if (previewComponent || storePreview) document.documentElement.classList.add('component-preview');
 const tip = document.querySelector('#tip');
 let renderer;
 try {
@@ -751,7 +754,7 @@ const savedSettings = modelPreferences.settings;
 const toolbarToggles = [...document.querySelectorAll('.toolbar input[type="checkbox"]')];
 let angle,elevation,span,focusY,currentView;
 function saveSettings() {
-  if (previewComponent) return;
+  if (previewComponent || storePreview) return;
   try {
     modelPreferences.save({
       palette:finishSelect.value,
@@ -885,6 +888,7 @@ function zoomBy(factor,fromWheel=false) {
 document.getElementById('zoom-in').addEventListener('click',()=>zoomBy(1/1.2));
 document.getElementById('zoom-out').addEventListener('click',()=>zoomBy(1.2));
 surface.addEventListener('wheel',event=>{
+  if (storePreview) return;
   event.preventDefault();
   zoomBy(Math.exp(event.deltaY*.001),true);
 },{passive:false});
