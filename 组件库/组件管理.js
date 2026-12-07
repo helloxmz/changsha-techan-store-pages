@@ -5,7 +5,8 @@ const count = document.querySelector('#count');
 const detail = document.querySelector('dialog');
 const preview = detail.querySelector('iframe');
 const styleForm = document.querySelector('#style-form');
-const publish = document.querySelector('#publish');
+const saveDraft = document.querySelector('#save-draft');
+let saving = false;
 const fields = Object.fromEntries(['body','accent'].map(role => [role, {
   checkbox: document.querySelector(`[data-color="${role}"]`),
   color: document.querySelector(`#${role}-color`),
@@ -14,11 +15,8 @@ const fields = Object.fromEntries(['body','accent'].map(role => [role, {
 const finish = document.querySelector('#finish');
 const saveStatus = document.querySelector('#save-status');
 const usageList = document.querySelector('#usage');
-const endpoint = '/api/component-styles';
-let editable = false;
-let saving = false;
 let selected;
-const previewTemplate = '长沙黄兴广场沃尔玛侧街店';
+const previewTemplate = globalThis.previewStore;
 const modelUrl = store => `../门店/${encodeURIComponent(store)}/DEV/模型.html`;
 
 const componentPreviewUrl = id => `${modelUrl(previewTemplate)}?component-preview=${encodeURIComponent(id)}`;
@@ -102,9 +100,8 @@ function updateDraft() {
   if (!selected) return;
   for (const field of Object.values(fields)) field.color.disabled = !field.checkbox.checked;
   const style = readStyle();
-  const previous = selected.component.style;
-  const changed = ['body','accent','finish'].some(key => style[key] !== previous[key]);
-  publish.disabled = !editable || saving || !changed;
+  const changed = ['body','accent','finish'].some(key => style[key] !== selected.component.style[key]);
+  saveDraft.disabled = saving || !changed;
   preview.contentWindow?.postMessage({type:'component-style-preview', id:selected.component.id, style},
     previewOrigin);
 }
@@ -125,7 +122,7 @@ function openDetail(entry) {
   document.querySelector('#accent-row').hidden = ['drip-tray'].includes(component.kind);
   finish.closest('label').hidden = component.kind === 'changsha-wall';
   setFields(component.style);
-  saveStatus.textContent = editable ? '' : '当前可试色。使用本地编辑服务打开后即可保存。';
+  saveStatus.textContent = '保存后，可返回首页发布整份 SQLite。';
   usageList.replaceChildren();
   for (const [store, placements] of usage) {
     const row = element('li', '');
@@ -161,7 +158,10 @@ detail.addEventListener('close', () => {
   preview.removeAttribute('src');
   selected = undefined;
 });
-preview.addEventListener('load', updateDraft);
+addEventListener('message', event => {
+  if (event.source !== preview.contentWindow || event.origin !== previewOrigin) return;
+  if (event.data?.type === 'component-preview-ready' && event.data.id === selected?.component.id) updateDraft();
+});
 styleForm.addEventListener('input', updateDraft);
 document.querySelector('#reset').addEventListener('click', () => {
   setFields({});
@@ -169,29 +169,19 @@ document.querySelector('#reset').addEventListener('click', () => {
 });
 styleForm.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!selected || publish.disabled) return;
+  if (!selected || saveDraft.disabled) return;
   const entry = selected;
+  const style = readStyle();
   saving = true;
   updateDraft();
   try {
-    const response = await fetch(endpoint, {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({id:entry.component.id, style:readStyle(), previous:entry.component.style})
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    entry.component.style = result.style;
+    await saveComponentDraft(entry.component.id, style);
+    entry.component.style = style;
     renderSwatches(entry);
     queueThumbnail(entry);
-    if (selected === entry) saveStatus.textContent = '已保存，引用此组件的模型将读取新样式。';
-    try {
-      localStorage.setItem('store-component-styles', String(Date.now()));
-    } catch {
-      // Reloading a model also reads the updated catalog.
-    }
+    if (selected === entry) saveStatus.textContent = '已保存到草稿。返回首页即可发布整份 SQLite。';
   } catch (error) {
-    if (selected === entry) saveStatus.textContent = error.message || '保存失败';
+    if (selected === entry) saveStatus.textContent = error.message || '保存草稿失败。';
   } finally {
     saving = false;
     updateDraft();
@@ -201,15 +191,6 @@ styleForm.addEventListener('submit', async event => {
 search.addEventListener('input', filter);
 category.addEventListener('change', filter);
 filter();
-if (location.hostname === '127.0.0.1') {
-  fetch(endpoint).then(response => response.ok ? response.json() : null).then(result => {
-    editable = result?.editable === true;
-    if (editable && selected) saveStatus.textContent = '';
-    updateDraft();
-  }).catch(() => {});
-}
-
-
 const thumbnailQueue = new Set();
 let renderingThumbnail = false;
 
@@ -256,15 +237,17 @@ function captureThumbnail(id, style) {
     }
     function receive(event) {
       if (event.source !== frame.contentWindow || (previewOrigin !== '*' && event.origin !== previewOrigin)) return;
-      if (event.data?.type !== 'component-thumbnail' || event.data.id !== id) return;
+      if (event.data?.id !== id) return;
+      if (event.data.type === 'component-preview-ready') {
+        frame.contentWindow.postMessage({type:'component-thumbnail-request', id, style}, previewOrigin);
+        return;
+      }
+      if (event.data.type !== 'component-thumbnail') return;
       const url = event.data.url;
       finish(typeof url === 'string' && url.startsWith('data:image/png;base64,') ? url : null);
     }
     const timeout = setTimeout(() => finish(null), 12000);
     addEventListener('message', receive);
-    frame.addEventListener('load', () => frame.contentWindow.postMessage({
-      type: 'component-thumbnail-request', id, style
-    }, previewOrigin), {once:true});
     frame.src = componentPreviewUrl(id);
     document.body.append(frame);
   });

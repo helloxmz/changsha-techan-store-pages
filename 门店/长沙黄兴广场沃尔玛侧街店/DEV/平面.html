@@ -79,10 +79,21 @@ header .home-link{min-height:32px;margin:0;padding:2px 8px;font-size:13px}
 </ul><p>扩后店内约 3.8 × 9.2 m，另有 0.8 m 门头段。柜体、门洞和通道净宽以现场复尺为准。网格用作图面参考。</p>
 <p style="margin-top:12px"></p>
 </aside></div><output id="component-tip" hidden></output></main>
-<script src="../../../组件库/组件目录.js"></script>
-<script src="../../../组件库/解析组件.js"></script>
-<script src="门店数据.js"></script>
-<script>
+<script src="../../../数据/本地预览.js"></script>
+<script type="module">
+  import {loadDesign, loadScript, showDataError} from '../../../数据/读取数据.js';
+  try {
+    await loadDesign(decodeURIComponent(location.pathname.split('/').at(-3)));
+    for (const url of ['../../../组件库/解析组件.js', '布局计算.js']) await loadScript(url);
+    const script = document.createElement('script');
+    script.textContent = document.querySelector('#design-script').textContent;
+    document.body.append(script);
+  } catch (error) {
+    showDataError(error);
+  }
+</script>
+<script type="text/plain" id="design-script">
+storeData.fixtures = storeData.fixtures.map(item => resolveFixture(item, storeData.scale));
 const element = id => document.getElementById(id);
 const svgNamespace = 'http://www.w3.org/2000/svg';
 function svg(parent,tag,attributes={},content) {

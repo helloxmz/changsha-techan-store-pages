@@ -106,4 +106,8 @@ function showCatalogPreview(componentId) {
       }, location.protocol === 'file:' ? '*' : event.origin);
     }
   });
+  if (parent !== window) {
+    parent.postMessage({type:'component-preview-ready', id:componentId},
+      location.protocol === 'file:' ? '*' : location.origin);
+  }
 }

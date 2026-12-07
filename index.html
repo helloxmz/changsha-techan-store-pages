@@ -48,7 +48,97 @@
     a.model { background: #254839; color: #fffdf5; }
     a:hover { background: #dce7db; }
     a.model:hover { background: #396451; }
-    a:focus-visible { outline: 3px solid #886347; outline-offset: 3px; }
+    :is(a, button, summary, input):focus-visible { outline: 3px solid #886347; outline-offset: 3px; }
+    #database-publisher {
+      margin-top: 1.5rem;
+      border: 1px solid #b8c3b6;
+      border-radius: .75rem;
+      background: #fffdf6;
+    }
+    #database-publisher summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 3.25rem;
+      padding: .75rem clamp(1rem, 3vw, 1.5rem);
+      border-radius: inherit;
+      list-style: none;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #database-publisher summary::-webkit-details-marker { display: none; }
+    #database-publisher summary:hover { background: #edf1e7; }
+    #database-publisher summary::after {
+      content: "";
+      width: .48rem;
+      height: .48rem;
+      margin-right: .15rem;
+      border: solid #42604f;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+    #database-publisher[open] summary::after { transform: rotate(225deg); }
+    #publish-database {
+      padding: clamp(1rem, 3vw, 1.5rem);
+      border-top: 1px solid #d3dbcf;
+    }
+    #draft-status {
+      margin: 0 0 1.25rem;
+      padding: .65rem .85rem;
+      border-left: 2px solid #74917e;
+      background: #edf1e7;
+      line-height: 1.55;
+    }
+    .publish-fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+    }
+    .publish-field { display: grid; align-content: start; gap: .4rem; font-weight: 650; }
+    .publish-field small, .publish-help { color: #536759; font-size: .86rem; line-height: 1.55; font-weight: 400; }
+    .optional { color: #536759; font-size: .8rem; font-weight: 400; }
+    .publish-field input {
+      width: 100%;
+      min-width: 0;
+      min-height: 2.75rem;
+      padding: .45rem .65rem;
+      border: 1px solid #a3b2a3;
+      border-radius: .4rem;
+      background: #fcfbf5;
+      color: inherit;
+      font: inherit;
+      font-weight: 400;
+    }
+    .publish-field input::file-selector-button {
+      margin-right: .6rem;
+      padding: .3rem .55rem;
+      border: 0;
+      border-radius: .25rem;
+      background: #e6ede2;
+      color: #254839;
+      font: inherit;
+      cursor: pointer;
+    }
+    .publish-help { margin: 1rem 0; }
+    .publish-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+    .publish-actions button {
+      min-height: 44px;
+      padding: .55rem .85rem;
+      border: 1px solid #254839;
+      border-radius: .4rem;
+      background: #254839;
+      color: #fffdf5;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .publish-actions button:hover:not(:disabled) { background: #396451; }
+    .publish-actions button:disabled { border-color: #d3dbcf; background: #e8ede3; color: #536759; cursor: default; }
+    .publish-actions #discard-draft:not(:disabled) { background: transparent; color: #254839; }
+    #publish-result { margin: .85rem 0 0; line-height: 1.55; }
+    #publish-result:empty { display: none; }
+    @media (max-width: 560px) { .publish-fields { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -58,16 +148,108 @@
       <h1>门店设计</h1>
       <p><a href="./组件库/index.html">门店组件库 <span aria-hidden="true">→</span></a></p>
     </header>
-    <section class="stores" aria-label="门店列表">
-      <!-- 新增门店时，在这里加一组门店名称和平面、模型的相对链接。 -->
+    <section class="stores" aria-label="门店列表"></section>
+    <details id="database-publisher">
+      <summary>发布到 GitHub</summary>
+      <form id="publish-database">
+        <p id="draft-status" role="status"></p>
+        <div class="publish-fields">
+          <label class="publish-field">
+            <span>SQLite 文件 <span class="optional">（可选）</span></span>
+            <input name="database" type="file" accept=".sqlite,.sqlite3,.db">
+          </label>
+          <label class="publish-field">
+            <span>GitHub 令牌</span>
+            <input name="token" type="password" autocomplete="off" required aria-describedby="token-help">
+            <small id="token-help">此仓库的 Contents 读写权限</small>
+          </label>
+        </div>
+        <p class="publish-help">发布会替换 main 分支中的整份门店设计数据库。</p>
+        <div class="publish-actions">
+          <button type="submit" disabled>发布整份 SQLite</button>
+          <button type="button" id="discard-draft" hidden>丢弃本地草稿</button>
+        </div>
+        <p id="publish-result" role="status"></p>
+      </form>
+    </details>
+    <template id="store-template">
       <article>
-        <h2 id="huangxing-store">长沙黄兴广场沃尔玛侧街店</h2>
-        <nav aria-labelledby="huangxing-store">
-          <a href="./门店/长沙黄兴广场沃尔玛侧街店/DEV/平面.html">平面设计 <span aria-hidden="true">→</span></a>
-          <a class="model" href="./门店/长沙黄兴广场沃尔玛侧街店/DEV/模型.html">3D 模型 <span aria-hidden="true">→</span></a>
+        <h2></h2>
+        <nav>
+          <a>平面设计 <span aria-hidden="true">→</span></a>
+          <a class="model">3D 模型 <span aria-hidden="true">→</span></a>
         </nav>
       </article>
-    </section>
+    </template>
   </main>
+  <script src="数据/本地预览.js"></script>
+<script type="module">
+    import {listStores, showDataError, readDraft, discardDraft, publishDatabase} from './数据/读取数据.js';
+    try {
+      const list = document.querySelector('.stores');
+      for (const [index, name] of (await listStores()).entries()) {
+        const article = document.querySelector('#store-template').content.cloneNode(true);
+        const heading = article.querySelector('h2');
+        heading.textContent = name;
+        heading.id = 'store-' + index;
+        article.querySelector('nav').setAttribute('aria-labelledby', heading.id);
+        const [plan, model] = article.querySelectorAll('a');
+        const directory = './门店/' + encodeURIComponent(name) + '/DEV/';
+        plan.href = directory + '平面.html';
+        model.href = directory + '模型.html';
+        list.append(article);
+      }
+      const form = document.querySelector('#publish-database');
+      const result = document.querySelector('#publish-result');
+      const discard = document.querySelector('#discard-draft');
+      const button = form.querySelector('[type=submit]');
+      function refreshDraft() {
+        const pending = Boolean(readDraft());
+        discard.hidden = !pending;
+        document.querySelector('#draft-status').textContent = pending
+          ? '已检测到本地 SQLite 草稿。选择文件会改为发布该文件。'
+          : '当前没有本地草稿。可选择一份 SQLite 文件发布。';
+        button.disabled = !pending && !form.elements.database.files.length;
+      }
+      function updateControls() {
+        if (!button.dataset.publishing) refreshDraft();
+      }
+      refreshDraft();
+      addEventListener('pageshow', updateControls);
+      addEventListener('storage', updateControls);
+      form.elements.database.addEventListener('change', updateControls);
+      discard.addEventListener('click', () => {
+        if (confirm('丢弃浏览器里的未发布 SQLite 草稿？')) {
+          discardDraft();
+          refreshDraft();
+        }
+      });
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (button.disabled) return;
+        button.disabled = discard.disabled = true;
+        button.dataset.publishing = 'true';
+        const token = form.elements.token.value.trim();
+        const [file] = form.elements.database.files;
+        form.elements.token.value = '';
+        result.textContent = '正在验证并提交 SQLite…';
+        try {
+          const sha = await publishDatabase(token, file);
+          result.textContent = sha
+            ? '已提交 ' + sha.slice(0, 7) + '，等待 GitHub Pages 部署。'
+            : 'GitHub 上已经是这份数据库。';
+          form.elements.database.value = '';
+        } catch (error) {
+          result.textContent = error.message;
+        } finally {
+          delete button.dataset.publishing;
+          discard.disabled = false;
+          refreshDraft();
+        }
+      });
+    } catch (error) {
+      showDataError(error);
+    }
+  </script>
 </body>
 </html>

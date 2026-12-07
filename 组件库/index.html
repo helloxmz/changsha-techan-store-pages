@@ -105,7 +105,7 @@
             <option value="">继承原材质</option><option value="matte">纯色哑光</option><option value="grain">木纹</option>
           </select></label>
         </fieldset>
-        <button id="publish" type="submit" disabled>保存并更新模型</button>
+        <button id="save-draft" type="submit" disabled>保存到 SQLite 草稿</button>
         <button id="reset" type="button">恢复继承</button>
         <p id="save-status" class="spec" role="status"></p>
       </form>
@@ -113,7 +113,16 @@
     <strong>引用门店</strong>
     <ul id="usage"></ul>
   </dialog>
-  <script src="组件目录.js"></script>
-  <script src="组件管理.js"></script>
+  <script src="../数据/本地预览.js"></script>
+<script type="module">
+    import {loadDesign, loadScript, saveComponentDraft, showDataError} from '../数据/读取数据.js';
+    try {
+      await loadDesign();
+      globalThis.saveComponentDraft = saveComponentDraft;
+      await loadScript('./组件管理.js');
+    } catch (error) {
+      showDataError(error);
+    }
+  </script>
 </body>
 </html>

@@ -1,0 +1,225 @@
+const sqlite = loadScript(new URL('./vendor/sql-wasm.js', import.meta.url))
+  .then(() => globalThis.initSqlJs({
+  locateFile: file => new URL('./vendor/' + file, import.meta.url).href,
+  }));
+
+let loadedBytes;
+
+async function openDatabase() {
+  const response = await fetch(new URL('./门店设计.sqlite', import.meta.url));
+  if (!response.ok) throw new Error('SQLite HTTP ' + response.status);
+  const SQL = await sqlite;
+  loadedBytes = new Uint8Array(await response.arrayBuffer());
+  const database = new SQL.Database(loadedBytes);
+  database.run('PRAGMA query_only = ON');
+  return database;
+}
+
+function rows(database, sql, params = []) {
+  return database.exec(sql, params)[0]?.values ?? [];
+}
+
+export function showDataError(error) {
+  console.error(error);
+  const message = document.createElement('p');
+  message.setAttribute('role', 'alert');
+  message.textContent = '无法读取 SQLite 数据。请通过网站地址打开页面并刷新重试。';
+  document.body.prepend(message);
+}
+
+export async function listStores() {
+  const database = await openDatabase();
+  try {
+    return rows(database, 'SELECT name FROM stores ORDER BY name').map(([name]) => name);
+  } finally {
+    database.close();
+  }
+}
+
+export async function loadDesign(storeName) {
+  const database = await openDatabase();
+  try {
+    globalThis.previewStore = rows(database, 'SELECT name FROM stores ORDER BY name LIMIT 1')[0]?.[0];
+    globalThis.componentCatalog = rows(database, 'SELECT data FROM components ORDER BY position')
+      .map(([data]) => JSON.parse(data));
+    if (!storeName) {
+      const draft = readDraft();
+      if (draft?.base === base64(loadedBytes)) {
+        const SQL = await sqlite;
+        const draftDatabase = new SQL.Database(decode(draft.content));
+        try {
+          globalThis.componentCatalog = rows(draftDatabase, 'SELECT data FROM components ORDER BY position')
+            .map(([data]) => JSON.parse(data));
+        } finally {
+          draftDatabase.close();
+        }
+      }
+    }
+    globalThis.componentUsage = {};
+    for (const [id, store, placements] of rows(database,
+      'SELECT component_id, store, placements FROM component_usage ORDER BY rowid')) {
+      (globalThis.componentUsage[id] ??= {})[store] = JSON.parse(placements);
+    }
+    if (storeName) {
+      const [[layout]] = rows(database, 'SELECT layout FROM stores WHERE name = ?', [storeName]);
+      globalThis.storeData = JSON.parse(layout);
+      globalThis.storeData.fixtures = rows(database,
+        'SELECT data FROM fixtures WHERE store = ? ORDER BY position', [storeName])
+        .map(([data]) => JSON.parse(data));
+    }
+  } finally {
+    database.close();
+  }
+}
+
+const githubFile = 'https://api.github.com/repos/helloxmz/changsha-techan-store-pages/contents/'
+  + ['数据', '门店设计.sqlite'].map(encodeURIComponent).join('/');
+
+function base64(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  }
+  return btoa(binary);
+}
+
+async function githubRequest(response) {
+  if (response.ok) return response.json();
+  if (response.status === 409 || response.status === 422) {
+    throw new Error('GitHub 拒绝了这次提交。请检查分支规则，或在 Pages 发布最新版本后刷新再试。');
+  }
+  if ([401, 403, 404].includes(response.status)) {
+    throw new Error('无法访问 GitHub 上的数据库。请检查令牌权限、仓库文件和分支规则。');
+  }
+  throw new Error('GitHub 请求失败（HTTP ' + response.status + '）。');
+}
+
+const draftKey = 'changsha-store:database-draft';
+const decode = encoded => Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+
+export function readDraft() {
+  try {
+    return JSON.parse(localStorage.getItem(draftKey) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+export async function saveComponentDraft(id, style) {
+  const existing = readDraft();
+  const base = base64(loadedBytes);
+  if (existing && existing.base !== base) {
+    throw new Error('已有草稿基于旧版数据库，请先在首页处理该草稿。');
+  }
+  const SQL = await sqlite;
+  const database = new SQL.Database(existing ? decode(existing.content) : loadedBytes);
+  try {
+    database.run("UPDATE components SET data = json_set(data, '$.style', json(?)) WHERE id = ?",
+      [JSON.stringify(style), id]);
+    if (database.getRowsModified() !== 1) throw new Error('数据库里找不到该组件。');
+    localStorage.setItem(draftKey, JSON.stringify({base, content:base64(database.export())}));
+  } finally {
+    database.close();
+  }
+}
+
+export function discardDraft() {
+  localStorage.removeItem(draftKey);
+}
+
+async function validateDesign(bytes) {
+  const SQL = await sqlite;
+  const database = new SQL.Database(bytes);
+  try {
+    if (rows(database, 'PRAGMA integrity_check')[0]?.[0] !== 'ok'
+        || rows(database, 'PRAGMA foreign_key_check').length) {
+      throw new Error('SQLite 完整性检查失败。');
+    }
+    rows(database, 'SELECT name, layout FROM stores');
+    rows(database, 'SELECT store, position, data FROM fixtures');
+    rows(database, 'SELECT id, position, data FROM components');
+    rows(database, 'SELECT component_id, store, placements FROM component_usage');
+  } finally {
+    database.close();
+  }
+}
+
+export async function publishDatabase(token, file) {
+  const draft = file ? null : readDraft();
+  const base = draft?.base ?? base64(loadedBytes);
+  const bytes = file ? new Uint8Array(await file.arrayBuffer())
+    : draft ? decode(draft.content) : loadedBytes;
+  await validateDesign(bytes);
+  const content = base64(bytes);
+  const headers = {
+    Accept:'application/vnd.github+json',
+    Authorization:'Bearer ' + token,
+  };
+  const current = await githubRequest(await fetch(githubFile + '?ref=main', {headers, cache:'no-store'}));
+  if (current.encoding !== 'base64' || typeof current.content !== 'string' || !current.sha) {
+    throw new Error('无法核对 GitHub 上的数据库版本。');
+  }
+  const remote = current.content.replace(/\s/g, '');
+  if (remote === content) {
+    if (draft && readDraft()?.content === content) discardDraft();
+    return null;
+  }
+  if (remote !== base) {
+    throw new Error('GitHub 上的数据库与编辑时的版本不同。请等最新部署完成后刷新，再基于最新数据库编辑。');
+  }
+  const result = await githubRequest(await fetch(githubFile, {
+    method:'PUT',
+    headers:{...headers, 'Content-Type':'application/json'},
+    body:JSON.stringify({message:'发布门店设计数据库', content, sha:current.sha, branch:'main'}),
+  }));
+  if (draft && readDraft()?.content === content) discardDraft();
+  loadedBytes = bytes;
+  return result.commit.sha;
+}
+
+export function loadScript(url) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = url;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('无法加载脚本 ' + url));
+    document.head.append(script);
+  });
+}
+
+export async function openPreferences() {
+  const SQL = await sqlite;
+  const storageKey = 'changsha-store:preferences.sqlite';
+  const legacyKey = 'changsha-store:model-toolbar:v1';
+  let database;
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) database = new SQL.Database(Uint8Array.from(atob(saved), char => char.charCodeAt(0)));
+  } catch {
+    // Use a fresh database when browser storage is unavailable or corrupt.
+  }
+  database ??= new SQL.Database();
+  database.run('CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  function save(value) {
+    database.run('INSERT OR REPLACE INTO preferences VALUES (?, ?)', ['model-toolbar', JSON.stringify(value)]);
+    const bytes = database.export();
+    localStorage.setItem(storageKey, btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')));
+  }
+  let settings;
+  try {
+    const [[value] = []] = rows(database, 'SELECT value FROM preferences WHERE key = ?', ['model-toolbar']);
+    if (value) {
+      settings = JSON.parse(value);
+    } else {
+      const legacy = localStorage.getItem(legacyKey);
+      if (legacy) {
+        settings = JSON.parse(legacy);
+        save(settings);
+        localStorage.removeItem(legacyKey);
+      }
+    }
+  } catch {
+    // Defaults remain available without persistent browser storage.
+  }
+  return { settings, save };
+}
