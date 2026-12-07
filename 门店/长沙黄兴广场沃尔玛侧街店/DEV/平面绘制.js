@@ -67,8 +67,8 @@ export function renderPlan(storeData, componentCatalog) {
       continue;
     }
     if (id==='08') {
-      storeData.island.tiers.forEach(([,scale],index) => {
-        svg(outlines,'polygon',{points:points(islandTierOutline(item,scale)),fill:['#966d48','#b38c62','#c8a67d'][index],
+      storeData.island.tiers.forEach((_,index) => {
+        svg(outlines,'polygon',{points:points(islandTierOutline(item,index)),fill:['#966d48','#b38c62','#c8a67d'][index],
           stroke:'#31564b','stroke-width':4});
       });
     } else if (id!=='storage' && id!=='01') {

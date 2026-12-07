@@ -13,7 +13,7 @@ const layers = {
 function createModelControls() {
   const listeners = new Set();
   let state = {
-    palette: 'warm-gray', view: 'overview', ready: false, enhanced: false, busy: false,
+    palette: 'warm-gray', view: 'overview', pan: false, ready: false, enhanced: false, busy: false,
     message: '', backend: '', roomHeight: 3.30, presets: [],
     toggles: Object.fromEntries(Object.keys(layers).map(id => [id, id !== 'ceiling' && id !== 'right-wall'])),
   };
@@ -139,6 +139,8 @@ function ModelPage({controls}) {
 </select>
 {[['overview', '斜视'], ['entrance', '入口'], ['rear', '店尾'], ['top', '俯视']].map(([id, label]) =>
   <button type="button" key={id} disabled={!state.ready} aria-pressed={state.view === id} onClick={() => actions.view(id)}>{label}</button>)}
+<button type="button" disabled={!state.ready} aria-pressed={state.pan}
+  onClick={() => controls.update({pan: !state.pan})}>平移</button>
 <button type="button" disabled={!state.ready} onClick={() => actions.zoom(1 / 1.2)}>放大</button>
 <button type="button" disabled={!state.ready} onClick={() => actions.zoom(1.2)}>缩小</button>
 <label><input type="checkbox" checked={state.enhanced} disabled={!state.ready || state.busy}
@@ -159,7 +161,7 @@ function ModelPage({controls}) {
 </div>
 </div>
 <div id="viewport" aria-label="可旋转的门店三维模型"><output id="tip" hidden></output></div>
-<p id="status">拖动旋转，按住 Shift 拖动平移，滚轮缩放，点击构件查看尺寸。橙色 P 为插座，紫色 C 为摄像头。墙体采用剖切表达，设备安装标高与未指定柜高为示意。左右沿墙组合柜为 0.70 m 带门底柜加 1.45 m 展示上柜，总高 2.15 m。</p>
+<p id="status">拖动旋转。开启「平移」后拖动画面，也可按住 Shift 拖动。选择视角可重新居中。滚轮缩放，点击构件查看尺寸。橙色 P 为插座，紫色 C 为摄像头。墙体采用剖切表达，设备安装标高与未指定柜高为示意。左右沿墙组合柜为 0.70 m 带门底柜加 1.45 m 展示上柜，总高 2.15 m。</p>
 </main>
   );
 }

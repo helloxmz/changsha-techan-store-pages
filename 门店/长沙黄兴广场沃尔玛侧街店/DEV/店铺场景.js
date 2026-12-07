@@ -703,9 +703,9 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     const ringInfo = ring.name+' · '+ring.info;
     withCatalogFixture(ring, () => {
       let base = 0;
-      for (const [index,[height,scale]] of storeData.island.tiers.entries()) {
+      for (const [index,[height]] of storeData.island.tiers.entries()) {
         const shade = [wood,shelfWood,worktopWood][index];
-        const outside = islandTierOutline(ring,scale);
+        const outside = islandTierOutline(ring,index);
         const tier = slab(outside,[],base,height,shade,ringInfo);
         if (base>0) cabinetFinishRoles.set(tier.material, "islandTop");
         outline(tier);
@@ -888,7 +888,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   const surface = renderer.domElement;
   surface.addEventListener('pointerdown',event=>{
     if (drag || event.button!==0) return;
-    drag={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,pan:event.shiftKey};
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,pan:event.shiftKey || controls.getSnapshot().pan};
     surface.setPointerCapture(event.pointerId);
   });
   surface.addEventListener('pointermove',event=>{
