@@ -89,8 +89,8 @@ export function createCatalogDrawer({THREE, X, Z, scene, storeData, mesh, color,
       const frontLeft = [x0,.57,z1], frontRight = [x1,.57,z1];
       const baseLeft = [x0,.567,z0], baseRight = [x1,.567,z0];
       const glass = new THREE.MeshPhysicalMaterial({
-        color:'#d6ebe8',transparent:true,opacity:.29,roughness:.10,metalness:.06,
-        depthWrite:false,side:THREE.DoubleSide
+        color: '#f1faf8', transmission: .96, roughness: .08,
+        ior: 1.5, thickness: .006, side: THREE.DoubleSide
       });
       for (const [a,b,c,d] of [
         [backLeft,backRight,shoulderRight,shoulderLeft],

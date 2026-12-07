@@ -1,0 +1,11 @@
+import {mountPlanPage} from '../../../src/PlanPage.jsx';
+import {loadDesign, showDataError} from '../../../数据/读取数据.js';
+import {renderPlan} from './平面绘制.js';
+
+mountPlanPage(document.getElementById('app'));
+try {
+  const {storeData, componentCatalog} = await loadDesign(decodeURIComponent(location.pathname.split('/').at(-3)));
+  renderPlan(storeData, componentCatalog);
+} catch (error) {
+  showDataError(error);
+}

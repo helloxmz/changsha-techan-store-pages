@@ -21,7 +21,7 @@ export function createCatalogAppearance({THREE, scene, host, renderer, getPalett
     const material = mesh.material;
     let role;
     let original;
-    if (material.isMeshStandardMaterial && !material.transparent) {
+    if (material.isMeshStandardMaterial && !material.transparent && !material.transmission) {
       original = '#' + material.color.getHexString();
       if ([doorGreen,islandDoorGreen,worktopWood,shelfWood,'#c5a777'].includes(original)) role = 'accent';
       if ([wood,'#6f5a48','#86938c','#acc5b9'].includes(original)) role = 'body';

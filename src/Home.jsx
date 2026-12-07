@@ -2,6 +2,11 @@ import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {listStores, readDraft, discardDraft, publishDatabase} from '../数据/读取数据.js';
 
+function StorePreview({name, directory}) {
+  return <iframe className="store-preview" loading="lazy"
+    title={name + ' 3D 预览，可拖动旋转'} src={directory + '模型.html?store-preview'} />;
+}
+
 function Home() {
   const [stores, setStores] = useState([]);
   const [ready, setReady] = useState(false);
@@ -78,7 +83,7 @@ function Home() {
       {stores.map((name, index) => {
         const directory = './门店/' + encodeURIComponent(name) + '/DEV/';
         return <article key={name}>
-          <iframe className="store-preview" loading="lazy" title={name + ' 3D 预览，可拖动旋转'} src={directory + '模型.html?store-preview'} />
+          <StorePreview name={name} directory={directory} />
           <div className="store-details">
             <h2 id={'store-' + index}>{name}</h2>
             <nav aria-labelledby={'store-' + index}>

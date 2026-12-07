@@ -6,7 +6,7 @@ import {createCatalogAppearance} from '../../../组件库/模型样式.js';
 import {createLayoutGeometry} from './布局计算.js';
 import {mountModelCanvas} from '../../../src/ModelCanvas.jsx';
 
-export function renderStoreModel({THREE, renderer, backend, loadEnhancedRendering, storeData, componentCatalog, modelPreferences}) {
+export function renderStoreModel({controls, THREE, renderer, backend, loadEnhancedRendering, storeData, componentCatalog, modelPreferences}) {
   const resolveFixture = createFixtureResolver(componentCatalog);
   const componentById = new Map(componentCatalog.map(component => [component.id, component]));
   const {fixture, fixtureOutline, islandTierOutline} = createLayoutGeometry(storeData);
@@ -30,7 +30,7 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
     },
   });
   scene.background = new THREE.Color('#f3f4eb');
-  scene.add(new THREE.HemisphereLight('#fffaf0', '#a2aaa3', previewComponent ? 2.1 : 1.65));
+  scene.add(new THREE.HemisphereLight('#fffaf0', '#a2aaa3', previewComponent ? 2.1 : 1.35));
   const light = new THREE.DirectionalLight('#fff8eb', previewComponent ? 2.2 : 2.05);
   light.position.set(-4, 8, 5);
   scene.add(light);
@@ -47,29 +47,27 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
   let enhancedRenderer;
   let environment;
   const standardToneMapping = renderer.toneMapping;
-  const enhancedToggle = document.querySelector('#enhanced-rendering');
-  const enhancedStatus = document.querySelector('#enhanced-status');
-  enhancedToggle.addEventListener('change', async () => {
-    enhancedToggle.disabled = true;
+  controls.actions.enhance = async enabled => {
+    controls.update({busy: true});
     try {
-      if (enhancedToggle.checked && !enhancedRenderer) {
-        enhancedStatus.textContent = '正在加载画质增强…';
+      if (enabled && !enhancedRenderer) {
+        controls.update({message: '正在加载画质增强…'});
         const effects = await loadEnhancedRendering({webgpu:backend === 'WebGPU'});
         enhancedRenderer = effects.createEnhancedRenderer(renderer, scene, camera);
         environment = effects.enableEnvironment(renderer, scene);
       }
-      renderer.toneMapping = enhancedToggle.checked && backend === 'WebGPU'
+      renderer.toneMapping = enabled && backend === 'WebGPU'
         ? THREE.ACESFilmicToneMapping : standardToneMapping;
-      scene.environment = enhancedToggle.checked ? environment.texture : null;
-      enhancedStatus.textContent = '';
+      scene.environment = enabled ? environment.texture : null;
+      controls.update({enhanced: enabled, message: ''});
       requestDraw();
     } catch (error) {
       resetEnhancement(error);
       requestDraw();
     } finally {
-      enhancedToggle.disabled = false;
+      controls.update({busy: false});
     }
-  });
+  };
   function resetEnhancement(error) {
     console.error(error);
     enhancedRenderer?.dispose();
@@ -78,8 +76,7 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
     environment = undefined;
     scene.environment = null;
     renderer.toneMapping = standardToneMapping;
-    enhancedToggle.checked = false;
-    enhancedStatus.textContent = '画质增强不可用，已恢复常规模式。';
+    controls.update({enhanced: false, message: '画质增强不可用，已恢复常规模式。'});
   }
   const camera = new THREE.OrthographicCamera();
   const target = new THREE.Vector3(0, .55, 0);
@@ -128,8 +125,14 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
   worktopGrain.wrapT = woodGrain.wrapT;
   worktopGrain.anisotropy = woodGrain.anisotropy;
 
+  const woodRoughness = new Map([[wood, .74], [shelfWood, .68], [worktopWood, .52]]);
   const color = (value, opacity=1) => new THREE.MeshStandardMaterial({
-    color:value, map:value===worktopWood ? worktopGrain : woodColors.has(value) ? woodGrain : null, roughness:.85, transparent:opacity<1, opacity, depthWrite:opacity===1
+    color: value,
+    map: value === worktopWood ? worktopGrain : woodColors.has(value) ? woodGrain : null,
+    roughness: woodRoughness.get(value) ?? .85,
+    transparent: opacity < 1,
+    opacity,
+    depthWrite: opacity === 1,
   });
   function mesh(geometry, material, parent, info) {
     const item = new THREE.Mesh(geometry, material);
@@ -575,6 +578,7 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
     const uv = geometry.attributes.uv;
     for (let i=0; i<8; i++) uv.setXY(i,uv.getX(i)*length/storeData.scale.y,uv.getY(i)*height);
     const wall = mesh(geometry,plasterMaterial,sideWalls,name+' · 米白色稻草漆，墙顶标高 3.30 m。');
+    wall.receiveShadow = !previewComponent;
     wall.position.set(X(x+5),base+height/2,Z(y+length/2));
   }
 
@@ -688,7 +692,7 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
   guideLine([[rightX+57,rearY,0],[rightX+57,rearY,roomHeight]],solidGuide);
   for (const level of [0,roomHeight]) guideLine([[rightX,rearY,level],[rightX+82,rearY,level]],solidGuide);
   badge(`总高 ${roomHeight.toFixed(2)} m`,rightX+92,rearY,roomHeight/2,heightGuide);
-  document.querySelector('#room-height').nextSibling.textContent = ` 店内总高 ${roomHeight.toFixed(2)} m`;
+  controls.update({roomHeight});
 
   const ring = previewComponent ? catalogPreviewFixture : fixture('08');
   if (ring?.kind === 'tiered-island') {
@@ -741,14 +745,13 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
     top:[0,Math.PI/2-.002,11.7,.55]
   };
   const savedSettings = modelPreferences.settings;
-  const toolbarToggles = [...document.querySelectorAll('.toolbar input[type="checkbox"]:not(#enhanced-rendering)')];
   let angle,elevation,span,focusY,currentView;
   function saveSettings() {
     if (previewComponent || storePreview) return;
     try {
       modelPreferences.save({
-        palette:finishSelect.value,
-        toggles:Object.fromEntries(toolbarToggles.map(input=>[input.id,input.checked])),
+        palette:controls.getSnapshot().palette,
+        toggles:controls.getSnapshot().toggles,
         view:currentView,
         camera:[angle,elevation,span,...panOffset.toArray()],
       });
@@ -801,7 +804,7 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
     advanceModelFrame?.();
   }
   function renderModelFrame() {
-    if (enhancedToggle.checked && enhancedRenderer) {
+    if (controls.getSnapshot().enhanced && enhancedRenderer) {
       const outputColorSpace = renderer.outputColorSpace;
       const xrEnabled = renderer.xr.enabled;
       try {
@@ -828,18 +831,31 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
     panOffset.set(0,0,0);
     tip.hidden=true;
     span = Math.max(span,4.8/(host.clientWidth/host.clientHeight));
-    for (const button of document.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed',String(button.dataset.view===view));
+    controls.update({view});
     draw();
   }
-  for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click',()=>{setView(button.dataset.view); saveSettings();});
-  for (const [id,group] of [['labels',labels],['services',services],['upper',upper],['room-height',heightGuide],['side-walls',sideWalls],['ceiling',ceiling],['track-lights',trackLights],['product-signs',productSigns]]) {
-    const toggle = document.getElementById(id);
-    if (typeof savedSettings?.toggles?.[id] === 'boolean') toggle.checked=savedSettings.toggles[id];
-    group.visible=toggle.checked;
-    toggle.addEventListener('change',()=>{group.visible=toggle.checked;
-      if (group===trackLights) group.traverse(item=>{if(item.isLight) item.visible=toggle.checked;});
-      tip.hidden=true; draw(); saveSettings();});
+  controls.actions.view = view => { setView(view); saveSettings(); };
+  const groups = {labels, services, upper, 'room-height': heightGuide, 'side-walls': sideWalls,
+    ceiling, 'track-lights': trackLights, 'product-signs': productSigns};
+  function setLayer(id, visible) {
+    const group = groups[id];
+    group.visible = visible;
+    if (group === trackLights) group.traverse(item => { if (item.isLight) item.visible = visible; });
   }
+  const toggles = {...controls.getSnapshot().toggles};
+  for (const id of Object.keys(groups)) {
+    const saved = savedSettings?.toggles?.[id];
+    if (typeof saved === 'boolean') toggles[id] = saved;
+    setLayer(id, toggles[id]);
+  }
+  controls.update({toggles});
+  controls.actions.layer = (id, visible) => {
+    setLayer(id, visible);
+    controls.update({toggles: {...controls.getSnapshot().toggles, [id]: visible}});
+    tip.hidden = true;
+    draw();
+    saveSettings();
+  };
   const surface = renderer.domElement;
   surface.addEventListener('pointerdown',event=>{
     if (drag || event.button!==0) return;
@@ -903,8 +919,7 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
     }
     requestDraw();
   }
-  document.getElementById('zoom-in').addEventListener('click',()=>zoomBy(1/1.2));
-  document.getElementById('zoom-out').addEventListener('click',()=>zoomBy(1.2));
+  controls.actions.zoom = factor => zoomBy(factor);
   surface.addEventListener('wheel',event=>{
     if (storePreview) return;
     event.preventDefault();
@@ -953,30 +968,33 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
       islandTop:'#bc9670',
     },
   };
-  const finishSelect = document.getElementById('finish-palette');
   function applyFinishPalette() {
-    const palette = finishPalettes[finishSelect.value];
+    const palette = finishPalettes[controls.getSnapshot().palette];
     for (const [material,key] of finishMaterials) material.color.set(palette[key] ?? key);
-    const roleColors = cabinetFinishOverrides[finishSelect.value] ?? {};
+    const roleColors = cabinetFinishOverrides[controls.getSnapshot().palette] ?? {};
     for (const [material,role] of cabinetFinishRoles) {
       if (roleColors[role]) material.color.set(roleColors[role]);
     }
     applyCatalogStyles(palette, roleColors);
   }
-  finishSelect.addEventListener('change',()=>{
+  controls.actions.palette = palette => {
+    controls.update({palette});
     applyFinishPalette();
     draw();
     saveSettings();
-  });
-  if (previewComponent) finishSelect.value = 'chestnut-light';
-  else if (Object.hasOwn(finishPalettes,savedSettings?.palette)) finishSelect.value = savedSettings.palette;
+  };
+  if (previewComponent) controls.update({palette: 'chestnut-light'});
+  else if (Object.hasOwn(finishPalettes, savedSettings?.palette)) controls.update({palette: savedSettings.palette});
   applyFinishPalette();
   const resizeObserver = new ResizeObserver(requestDraw);
   resizeObserver.observe(host);
   if (!previewComponent) {
-    // Cast shadows from the actual cabinet and equipment geometry onto the store floor.
     for (const entries of catalogMeshes.values()) {
-      for (const {mesh} of entries) mesh.castShadow = !mesh.material.transparent;
+      for (const {mesh} of entries) {
+        const opaque = !mesh.material.transparent && !mesh.material.transmission;
+        mesh.castShadow = opaque;
+        mesh.receiveShadow = opaque && mesh.material.isMeshStandardMaterial;
+      }
     }
   }
   let unmountCanvas;
@@ -985,7 +1003,9 @@ export function renderStoreModel({THREE, renderer, backend, loadEnhancedRenderin
     renderer, scene, camera, host, dpr: fullPixelRatio,
     renderFrame: renderModelFrame,
     redraw(advance) {
+      if (disposed) return;
       advanceModelFrame = advance;
+      controls.update({ready: true});
       if (previewComponent) {
         showCatalogPreview(previewComponent);
       } else {

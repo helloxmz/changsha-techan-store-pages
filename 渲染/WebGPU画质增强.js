@@ -19,21 +19,26 @@ export function createEnhancedRenderer(renderer, scene, camera) {
   const prePass = pass(scene, camera, {samples:0});
   prePass.setMRT(mrt({output:normalView}));
   const ao = createAO(prePass.getTextureNode('depth'), prePass.getTextureNode(), camera);
-  ao.radius.value = .24;
-  ao.scale.value = 1.2;
+  ao.radius.value = .20;
+  ao.scale.value = 1.1;
+  ao.samples.value = 24;
   ao.resolutionScale = .5;
 
   const scenePass = pass(scene, camera);
   scenePass.contextNode = builtinAOContext(ao.getTextureNode().sample(screenUV).r);
   const sceneColor = scenePass.getTextureNode('output');
   const renderPipeline = new THREE.RenderPipeline(renderer);
-  renderPipeline.outputNode = sceneColor.add(bloom(sceneColor, .08, .25, 1));
+  const glow = bloom(sceneColor, .06, .25, 1.10);
+  renderPipeline.outputNode = sceneColor.add(glow);
 
   return {
     render: () => renderPipeline.render(),
     dispose() {
       renderPipeline.dispose();
+      glow.dispose();
       ao.dispose();
+      prePass.dispose();
+      scenePass.dispose();
     },
   };
 }

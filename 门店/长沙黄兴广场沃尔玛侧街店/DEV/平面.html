@@ -34,17 +34,5 @@ header .home-link{min-height:32px;margin:0;padding:2px 8px;font-size:13px}
     document.getElementById('app').before(notice);
   }
 </script>
-<script type="module">
-  import {mountPlanPage} from '../../../src/PlanPage.jsx';
-  import {loadDesign, showDataError} from '../../../数据/读取数据.js';
-  import {renderPlan} from './平面绘制.js';
-
-  mountPlanPage(document.getElementById('app'));
-  try {
-    const {storeData, componentCatalog} = await loadDesign(decodeURIComponent(location.pathname.split('/').at(-3)));
-    renderPlan(storeData, componentCatalog);
-  } catch (error) {
-    showDataError(error);
-  }
-</script>
+<script type="module" src="./平面入口.js"></script>
 </html>

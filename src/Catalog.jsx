@@ -7,6 +7,25 @@ const previewUrl = (store, id) => modelUrl(store) + '?component-preview=' + enco
 const sizeOf = component => [component.width_m, component.depth_m, component.height_m]
   .filter(value => value !== null).map(value => value.toFixed(2)).join(' × ');
 let previewQueue = Promise.resolve();
+const thumbnails = new Map();
+const databaseUrl = new URL('../数据/门店设计.sqlite', import.meta.url).href;
+
+function getThumbnail(store, id, style, isActive) {
+  const key = JSON.stringify([databaseUrl, store, id, style.body, style.accent, style.finish]);
+  if (thumbnails.has(key)) return Promise.resolve(thumbnails.get(key));
+  const task = previewQueue.then(async () => {
+    if (thumbnails.has(key)) return thumbnails.get(key);
+    if (!isActive()) return undefined;
+    const image = await captureThumbnail(store, id, style);
+    if (image) {
+      if (thumbnails.size >= 60) thumbnails.delete(thumbnails.keys().next().value);
+      thumbnails.set(key, image);
+    }
+    return image;
+  });
+  previewQueue = task.catch(() => {});
+  return task;
+}
 
 function captureThumbnail(store, id, style) {
   return new Promise(resolve => {
@@ -47,10 +66,10 @@ function Card({component, store, usage, onSelect}) {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      previewQueue = previewQueue.then(async () => {
-        if (!active) return;
-        const thumbnail = await captureThumbnail(store, id, style);
-        if (active) setImage(thumbnail);
+      getThumbnail(store, id, style, () => active).then(image => {
+        if (active) setImage(image);
+      }, () => {
+        if (active) setImage(null);
       });
     }, {rootMargin: '250px'});
     observer.observe(row.current);

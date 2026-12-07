@@ -39,23 +39,5 @@ header .home-link{min-height:32px;margin:0;padding:2px 8px;font-size:13px}
     document.getElementById('app').before(notice);
   }
 </script>
-<script type="module">
-  import {mountModelPage} from '../../../src/ModelPage.jsx';
-  import {loadDesign, showDataError, openPreferences} from '../../../数据/读取数据.js';
-
-  mountModelPage(document.getElementById('app'));
-  try {
-    const {THREE, createRenderer, loadEnhancedRendering} = await import('../../../渲染/浏览器入口.js');
-    const {renderStoreModel} = await import('./店铺场景.js');
-    const design = await loadDesign(decodeURIComponent(location.pathname.split('/').at(-3)));
-    const {renderer, backend} = await createRenderer();
-    const params = new URLSearchParams(location.search);
-    const embedded = params.has('store-preview') || params.has('component-preview');
-    const modelPreferences = embedded ? {} : await openPreferences();
-    document.querySelector('#renderer-status').textContent = '渲染器：' + backend;
-    renderStoreModel({THREE, renderer, backend, loadEnhancedRendering, modelPreferences, ...design});
-  } catch (error) {
-    showDataError(error);
-  }
-</script>
+<script type="module" src="./模型入口.js"></script>
 </html>
