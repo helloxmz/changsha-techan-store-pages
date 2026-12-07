@@ -4,7 +4,7 @@ import {renderPlan} from './平面绘制.js';
 
 mountPlanPage(document.getElementById('app'));
 try {
-  const {storeData, componentCatalog} = await loadDesign(decodeURIComponent(location.pathname.split('/').at(-3)));
+  const {storeData, componentCatalog} = await loadDesign(decodeURIComponent(location.pathname.split('/').at(-2)));
   renderPlan(storeData, componentCatalog);
 } catch (error) {
   showDataError(error);

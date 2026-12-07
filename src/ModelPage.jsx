@@ -128,7 +128,7 @@ function ModelPage({controls}) {
   const actions = controls.actions;
   return (
 <main>
-<header><a className="home-link" href="../../../index.html"><span aria-hidden="true">←&nbsp;</span>返回门店首页</a><h1>长沙黄兴广场沃尔玛侧街店</h1><p>3D 摆位模型 · DEV 待审阅　<a href="平面.html">查看平面图</a>　<a href="../../../组件库/index.html">组件库</a></p></header>
+<header><a className="home-link" href="../../index.html"><span aria-hidden="true">←&nbsp;</span>返回门店首页</a><h1>长沙黄兴广场沃尔玛侧街店</h1><p>3D 摆位模型　<a href="平面.html">查看平面图</a>　<a href="../../组件库/index.html">组件库</a></p></header>
 <div className="model-tools">
 <div className="toolbar" role="group" aria-label="模型视图">
 <SpatialAnchors controls={controls} disabled={!state.ready || state.busy} captureId={state.anchorCaptureId} />

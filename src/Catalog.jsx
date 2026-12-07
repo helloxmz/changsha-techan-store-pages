@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {loadDesign, saveComponentDraft} from '../数据/读取数据.js';
 
-const modelUrl = store => '../门店/' + encodeURIComponent(store) + '/DEV/模型.html';
+const modelUrl = store => '../门店/' + encodeURIComponent(store) + '/模型.html';
 const previewUrl = (store, id) => modelUrl(store) + '?component-preview=' + encodeURIComponent(id);
 const sizeOf = component => [component.width_m, component.depth_m, component.height_m]
   .filter(value => value !== null).map(value => value.toFixed(2)).join(' × ');

@@ -81,7 +81,7 @@ function Home() {
     </header>
     <section className="stores" aria-label="门店列表">
       {stores.map((name, index) => {
-        const directory = './门店/' + encodeURIComponent(name) + '/DEV/';
+        const directory = './门店/' + encodeURIComponent(name) + '/';
         return <article key={name}>
           <StorePreview name={name} directory={directory} />
           <div className="store-details">

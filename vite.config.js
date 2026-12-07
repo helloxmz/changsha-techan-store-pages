@@ -5,7 +5,8 @@ import react from '@vitejs/plugin-react';
 
 const stores = await readdir('门店', {withFileTypes: true});
 const storePages = stores.filter(store => store.isDirectory()).flatMap(store =>
-  ['平面.html', '模型.html'].map(page => resolve('门店', store.name, 'DEV', page))
+  ['平面.html', '模型.html', 'DEV/平面.html', 'DEV/模型.html']
+    .map(page => resolve('门店', store.name, page))
 );
 
 export default defineConfig({

@@ -8,7 +8,7 @@ const embedded = params.has('store-preview') || params.has('component-preview');
 async function startModel() {
   let design;
   try {
-    design = await loadDesign(decodeURIComponent(location.pathname.split('/').at(-3)));
+    design = await loadDesign(decodeURIComponent(location.pathname.split('/').at(-2)));
   } catch (error) {
     showDataError(error);
     return;
