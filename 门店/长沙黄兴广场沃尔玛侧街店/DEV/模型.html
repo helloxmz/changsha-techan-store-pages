@@ -44,6 +44,7 @@ header .home-link{min-height:32px;margin:0;padding:2px 8px;font-size:13px}
 <button data-view="overview" aria-pressed="true">斜视</button><button data-view="entrance" aria-pressed="false">入口</button><button data-view="rear" aria-pressed="false">店尾</button><button data-view="top" aria-pressed="false">俯视</button>
 <button type="button" id="zoom-in">放大</button><button type="button" id="zoom-out">缩小</button>
 <label><input type="checkbox" id="enhanced-rendering"> 写实增强</label>
+<span id="renderer-status" role="status"></span>
 <span id="enhanced-status" role="status"></span>
 <label><input type="checkbox" id="labels" checked> 柜号</label>
 <label><input type="checkbox" id="services" checked> 插座与监控</label>
@@ -61,8 +62,10 @@ header .home-link{min-height:32px;margin:0;padding:2px 8px;font-size:13px}
 <script type="module">
   import {loadDesign, loadScript, showDataError, openPreferences} from '../../../数据/读取数据.js';
   try {
-    const {THREE, loadEnhancedRendering} = await import('../../../渲染/vendor/renderer.js');
-    Object.assign(globalThis, {THREE, loadEnhancedRendering});
+    const {THREE, createRenderer, loadEnhancedRendering} = await import('../../../渲染/vendor/renderer.js');
+    const {renderer, backend} = await createRenderer();
+    Object.assign(globalThis, {THREE, renderer, backend, loadEnhancedRendering});
+    document.querySelector('#renderer-status').textContent = '渲染器：' + backend;
     await loadDesign(decodeURIComponent(location.pathname.split('/').at(-3)));
     const embedded = new URLSearchParams(location.search).has('store-preview');
     globalThis.modelPreferences = embedded ? {} : await openPreferences();
@@ -82,18 +85,7 @@ const previewComponent = previewParams.get('component-preview');
 const storePreview = previewParams.has('store-preview');
 if (previewComponent || storePreview) document.documentElement.classList.add('component-preview');
 const tip = document.querySelector('#tip');
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({antialias:true});
-} catch {
-  const error = document.createElement('p');
-  error.className = 'error';
-  error.textContent = '当前浏览器未启用 WebGL，无法显示三维模型。';
-  host.append(error);
-  throw new Error(error.textContent);
-}
 const fullPixelRatio = Math.min(devicePixelRatio,2);
-const interactionPixelRatio = Math.min(fullPixelRatio,1);
 host.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#f3f4eb');
@@ -103,7 +95,7 @@ light.position.set(-4, 8, 5);
 scene.add(light);
 if (!previewComponent) {
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = backend === 'WebGPU' ? THREE.VSMShadowMap : THREE.PCFShadowMap;
   light.castShadow = true;
   light.shadow.mapSize.set(1024, 1024);
   Object.assign(light.shadow.camera, {left:-7, right:7, top:7, bottom:-7, near:.5, far:22});
@@ -113,6 +105,7 @@ if (!previewComponent) {
 }
 let enhancedRenderer;
 let environment;
+const standardToneMapping = renderer.toneMapping;
 const enhancedToggle = document.querySelector('#enhanced-rendering');
 const enhancedStatus = document.querySelector('#enhanced-status');
 enhancedToggle.addEventListener('change', async () => {
@@ -120,10 +113,12 @@ enhancedToggle.addEventListener('change', async () => {
   try {
     if (enhancedToggle.checked && !enhancedRenderer) {
       enhancedStatus.textContent = '正在加载画质增强…';
-      const effects = await loadEnhancedRendering();
+      const effects = await loadEnhancedRendering({webgpu:backend === 'WebGPU'});
+      if (backend === 'WebGPU') renderer.toneMapping = THREE.ACESFilmicToneMapping;
       enhancedRenderer = effects.createEnhancedRenderer(renderer, scene, camera);
       environment = effects.enableEnvironment(renderer, scene);
     }
+    if (backend === 'WebGPU' && !enhancedToggle.checked) renderer.toneMapping = standardToneMapping;
     scene.environment = enhancedToggle.checked ? environment.texture : null;
     enhancedStatus.textContent = '';
     requestDraw();
@@ -132,6 +127,7 @@ enhancedToggle.addEventListener('change', async () => {
     enhancedRenderer?.dispose();
     enhancedRenderer = undefined;
     scene.environment = null;
+    if (backend === 'WebGPU') renderer.toneMapping = standardToneMapping;
     enhancedToggle.checked = false;
     enhancedStatus.textContent = '画质增强不可用，已恢复常规模式。';
     requestDraw();
@@ -172,7 +168,7 @@ grainContext.putImageData(grainPixels,0,0);
 const woodGrain = new THREE.CanvasTexture(grainCanvas);
 woodGrain.colorSpace = THREE.SRGBColorSpace;
 woodGrain.wrapS = woodGrain.wrapT = THREE.MirroredRepeatWrapping;
-woodGrain.anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy());
+woodGrain.anisotropy = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 4);
 const worktopGrainCanvas = document.createElement('canvas');
 worktopGrainCanvas.width = grainCanvas.width;
 worktopGrainCanvas.height = grainCanvas.height;
@@ -536,7 +532,7 @@ for (let fiber=0; fiber<2100; fiber++) {
 const plasterMap = new THREE.CanvasTexture(plasterCanvas);
 plasterMap.colorSpace = THREE.SRGBColorSpace;
 plasterMap.wrapS = plasterMap.wrapT = THREE.RepeatWrapping;
-plasterMap.anisotropy = Math.min(8,renderer.capabilities.getMaxAnisotropy());
+plasterMap.anisotropy = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 4);
 const plasterMaterial = new THREE.MeshStandardMaterial({map:plasterMap,roughness:.96});
 const tofuDisplay = new THREE.Group();
 sideWalls.add(tofuDisplay);
@@ -569,19 +565,50 @@ const pouchFace = new THREE.MeshStandardMaterial({map:pouchMap,roughness:.86});
 const pouchBody = color('#302c25');
 const hookMetal = color('#514637');
 const cabinetTop = lowerHeight+upperHeight;
+const shelfGeometry = new THREE.BoxGeometry(X(6+574),.009,501/storeData.scale.y);
+const bodyGeometry = new THREE.BoxGeometry(.026,.176,.143);
+const faceGeometry = new THREE.PlaneGeometry(.143,.176);
+const hookGeometry = new THREE.BoxGeometry(.046,.009,.009);
+const shelfInstances = new THREE.InstancedMesh(shelfGeometry,color('#514637'),8);
+const bagBodies = new THREE.InstancedMesh(bodyGeometry,pouchBody,80);
+const bagFaces = new THREE.InstancedMesh(faceGeometry,pouchFace,80);
+const bagHooks = new THREE.InstancedMesh(hookGeometry,hookMetal,80);
+const instanceTransform = new THREE.Object3D();
+for (const item of [shelfInstances,bagBodies,bagFaces,bagHooks]) {
+  item.userData.info = tofuInfo;
+  tofuDisplay.add(item);
+  picking.push(item);
+}
+let shelfIndex = 0;
+let bagIndex = 0;
 for (let row=0; row<8; row++) {
   const top = cabinetTop-row*.235;
-  block(1052,-465,6,501,top-.013,.009,'#514637',tofuDisplay,tofuInfo);
+  instanceTransform.position.set(X(1055),top-.013+.009/2,Z(-214.5));
+  instanceTransform.rotation.set(0,0,0);
+  instanceTransform.updateMatrix();
+  shelfInstances.setMatrixAt(shelfIndex++,instanceTransform.matrix);
   for (let col=0; col<10; col++) {
     const z = Z(-442+col*50);
-    const bag = mesh(new THREE.BoxGeometry(.026,.176,.143),pouchBody,tofuDisplay,tofuInfo);
-    bag.position.set(X(1058)-.046,top-.11,z);
-    const face = mesh(new THREE.PlaneGeometry(.143,.176),pouchFace,tofuDisplay,tofuInfo);
-    face.rotation.y = -Math.PI/2;
-    face.position.set(bag.position.x-.0135,bag.position.y,z);
-    const hook = mesh(new THREE.BoxGeometry(.046,.009,.009),hookMetal,tofuDisplay,tofuInfo);
-    hook.position.set(X(1058)-.023,top-.011,z);
+    const bagX = X(1058)-.046;
+    const bagY = top-.11;
+    instanceTransform.position.set(bagX,bagY,z);
+    instanceTransform.rotation.set(0,0,0);
+    instanceTransform.updateMatrix();
+    bagBodies.setMatrixAt(bagIndex,instanceTransform.matrix);
+    instanceTransform.position.set(bagX-.0135,bagY,z);
+    instanceTransform.rotation.set(0,-Math.PI/2,0);
+    instanceTransform.updateMatrix();
+    bagFaces.setMatrixAt(bagIndex,instanceTransform.matrix);
+    instanceTransform.position.set(X(1058)-.023,top-.011,z);
+    instanceTransform.rotation.set(0,0,0);
+    instanceTransform.updateMatrix();
+    bagHooks.setMatrixAt(bagIndex,instanceTransform.matrix);
+    bagIndex++;
   }
+}
+for (const item of [shelfInstances,bagBodies,bagFaces,bagHooks]) {
+  item.instanceMatrix.needsUpdate = true;
+  item.computeBoundingSphere();
 }
 
 for (const [name,x,y,length,base] of [
@@ -794,10 +821,14 @@ function draw() {
   const height = host.clientHeight;
   if (!width || !height) return;
   const useEnhancement = enhancedToggle.checked && enhancedRenderer;
-  const pixelRatio = drag?.moved || wheelIdleTimer ? interactionPixelRatio
-    : useEnhancement ? Math.min(fullPixelRatio, 1.5) : fullPixelRatio;
+  const pixelRatio = fullPixelRatio;
   if (width !== renderedWidth || height !== renderedHeight || pixelRatio !== renderedPixelRatio) {
-    renderer.setDrawingBufferSize(width,height,pixelRatio);
+    if (renderer.isWebGPURenderer) {
+      renderer.setPixelRatio(pixelRatio);
+      renderer.setSize(width, height, false);
+    } else {
+      renderer.setDrawingBufferSize(width,height,pixelRatio);
+    }
     renderedWidth = width;
     renderedHeight = height;
     renderedPixelRatio = pixelRatio;
@@ -814,9 +845,11 @@ function draw() {
   camera.position.set(18*Math.cos(elevation)*Math.sin(angle),18*Math.sin(elevation),18*Math.cos(elevation)*Math.cos(angle)).add(target);
   camera.lookAt(target);
   if (useEnhancement) {
-    const buffer = enhancedRenderer.inputBuffer;
-    if (buffer.width !== renderer.domElement.width || buffer.height !== renderer.domElement.height) {
-      enhancedRenderer.setSize(width, height, false);
+    if (enhancedRenderer.inputBuffer) {
+      const buffer = enhancedRenderer.inputBuffer;
+      if (buffer.width !== renderer.domElement.width || buffer.height !== renderer.domElement.height) {
+        enhancedRenderer.setSize(width, height, false);
+      }
     }
     enhancedRenderer.render();
   } else {
