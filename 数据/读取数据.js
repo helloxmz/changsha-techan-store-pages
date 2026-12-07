@@ -1,3 +1,5 @@
+import {validateFinishPreset} from './配色方案.js';
+
 const sqlite = loadScript(new URL('./vendor/sql-wasm.js', import.meta.url))
   .then(() => globalThis.initSqlJs({
   locateFile: () => new URL('./vendor/sql-wasm.wasm', import.meta.url).href,
@@ -42,17 +44,20 @@ export async function loadDesign(storeName) {
     const previewStore = rows(database, 'SELECT name FROM stores ORDER BY name LIMIT 1')[0]?.[0];
     let componentCatalog = rows(database, 'SELECT data FROM components ORDER BY position')
       .map(([data]) => JSON.parse(data));
-    if (!storeName) {
-      const draft = readDraft();
-      if (draft?.base === base64(loadedBytes)) {
-        const SQL = await sqlite;
-        const draftDatabase = new SQL.Database(decode(draft.content));
-        try {
+    let finishPresets = readFinishPresets(database);
+    const draft = readDraft();
+    if (draft?.base === base64(loadedBytes)) {
+      const SQL = await sqlite;
+      const draftDatabase = new SQL.Database(decode(draft.content));
+      try {
+        if (!storeName) {
           componentCatalog = rows(draftDatabase, 'SELECT data FROM components ORDER BY position')
             .map(([data]) => JSON.parse(data));
-        } finally {
-          draftDatabase.close();
         }
+        const draftPresets = readFinishPresets(draftDatabase);
+        if (draftPresets.length) finishPresets = draftPresets;
+      } finally {
+        draftDatabase.close();
       }
     }
     const componentUsage = {};
@@ -68,10 +73,15 @@ export async function loadDesign(storeName) {
         'SELECT data FROM fixtures WHERE store = ? ORDER BY position', [storeName])
         .map(([data]) => JSON.parse(data));
     }
-    return {previewStore, componentCatalog, componentUsage, storeData};
+    return {previewStore, componentCatalog, componentUsage, storeData, finishPresets};
   } finally {
     database.close();
   }
+}
+
+function readFinishPresets(database) {
+  return rows(database, 'SELECT data FROM finish_presets ORDER BY position, id')
+    .map(([data]) => validateFinishPreset(JSON.parse(data)));
 }
 
 const githubFile = 'https://api.github.com/repos/helloxmz/changsha-techan-store-pages/contents/'
@@ -107,22 +117,38 @@ export function readDraft() {
   }
 }
 
-export async function saveComponentDraft(id, style) {
+async function updateDraft(update) {
+  const SQL = await sqlite;
   const existing = readDraft();
   const base = base64(loadedBytes);
   if (existing && existing.base !== base) {
     throw new Error('已有草稿基于旧版数据库，请先在首页处理该草稿。');
   }
-  const SQL = await sqlite;
   const database = new SQL.Database(existing ? decode(existing.content) : loadedBytes);
   try {
-    database.run("UPDATE components SET data = json_set(data, '$.style', json(?)) WHERE id = ?",
-      [JSON.stringify(style), id]);
-    if (database.getRowsModified() !== 1) throw new Error('数据库里找不到该组件。');
+    update(database);
     localStorage.setItem(draftKey, JSON.stringify({base, content:base64(database.export())}));
   } finally {
     database.close();
   }
+}
+
+export function saveComponentDraft(id, style) {
+  return updateDraft(database => {
+    database.run("UPDATE components SET data = json_set(data, '$.style', json(?)) WHERE id = ?",
+      [JSON.stringify(style), id]);
+    if (database.getRowsModified() !== 1) throw new Error('数据库里找不到该组件。');
+  });
+}
+
+export function saveFinishPresetDraft(value) {
+  const preset = validateFinishPreset(value);
+  return updateDraft(database => {
+    database.run(`INSERT INTO finish_presets (id, position, data)
+      VALUES (?, (SELECT coalesce(max(position), -1) + 1 FROM finish_presets), ?)
+      ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
+      [preset.style.id, JSON.stringify(preset)]);
+  });
 }
 
 export function discardDraft() {
@@ -141,6 +167,7 @@ async function validateDesign(bytes) {
     rows(database, 'SELECT store, position, data FROM fixtures');
     rows(database, 'SELECT id, position, data FROM components');
     rows(database, 'SELECT component_id, store, placements FROM component_usage');
+    if (!readFinishPresets(database).length) throw new Error('数据库缺少配色方案。');
   } finally {
     database.close();
   }

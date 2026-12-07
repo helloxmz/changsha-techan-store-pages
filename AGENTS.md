@@ -89,3 +89,5 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 ## 风格材质 JSON 到 R3F
 
 涉及门店风格、PBR 饰面或对应场景实现时，按 [门店风格与 R3F 场景技能](.claude/skills/store-style-to-r3f/SKILL.md) 执行。先参考 [liuqing0224/interior-design-skills](https://github.com/liuqing0224/interior-design-skills) 的 `interior-concept` 与 `interior-finishes`，按 [风格材质 schema](.claude/skills/store-style-to-r3f/style.schema.json) 输出 JSON。再使用项目内的 [CloudAI-X R3F 技能](.claude/skills/threejs-react-three-fiber/SKILL.md) 生成或更新直接消费该 JSON 的场景组件。可单独要求方案或完整实现，生成过程遵守现有布局、渲染和预览约定。
+
+配色方案保存于 SQLite 的 `finish_presets` 表。模型页可导出、导入预览和保存配色 JSON。保存沿用现有 SQLite 草稿，首页发布整份数据库。导入配置可覆盖已登记角色的颜色和 PBR 参数，省略的参数使用场景默认值。现有贴图由场景管理。

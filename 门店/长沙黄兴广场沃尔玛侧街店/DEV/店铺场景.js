@@ -1,3 +1,4 @@
+import {finishRoles, finishFields} from '../../../数据/配色方案.js';
 import {createFixtureResolver} from '../../../组件库/解析组件.js';
 import {createCatalogDrawer} from '../../../组件库/绘制柜体.js';
 import {createMachineDrawer} from '../../../组件库/绘制设备.js';
@@ -6,7 +7,7 @@ import {createCatalogAppearance} from '../../../组件库/模型样式.js';
 import {createLayoutGeometry} from './布局计算.js';
 import {mountModelCanvas} from '../../../src/ModelCanvas.jsx';
 
-export function renderStoreModel({controls, THREE, renderer, backend, loadEnhancedRendering, storeData, componentCatalog, modelPreferences}) {
+export function renderStoreModel({controls, THREE, renderer, backend, loadEnhancedRendering, storeData, componentCatalog, finishPresets, modelPreferences}) {
   const resolveFixture = createFixtureResolver(componentCatalog);
   const componentById = new Map(componentCatalog.map(component => [component.id, component]));
   const {fixture, fixtureOutline, islandTierOutline} = createLayoutGeometry(storeData);
@@ -491,6 +492,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   plasterMap.wrapS = plasterMap.wrapT = THREE.RepeatWrapping;
   plasterMap.anisotropy = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 4);
   const plasterMaterial = new THREE.MeshStandardMaterial({map:plasterMap,roughness:.96});
+  plasterMaterial.userData.finishRole = 'plasterWall';
   const tofuDisplay = new THREE.Group();
   sideWalls.add(tofuDisplay);
   const tofuInfo = '袋装臭豆腐挂陈 · 12 号柜靠店尾一侧，顶边离地 2.15 m，与柜顶齐平。';
@@ -747,7 +749,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   const savedSettings = modelPreferences.settings;
   let angle,elevation,span,focusY,currentView;
   function saveSettings() {
-    if (previewComponent || storePreview) return;
+    if (previewComponent || storePreview || controls.getSnapshot().palette === ':preview') return;
     try {
       modelPreferences.save({
         palette:controls.getSnapshot().palette,
@@ -925,66 +927,57 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     event.preventDefault();
     zoomBy(Math.exp(event.deltaY*.001),true);
   },{passive:false});
-  const chestnutFinish = {
-      [wood]:'#886347', [shelfWood]:'#9b7856', [worktopWood]:'#a17e5e',
-      [doorGreen]:'#345646', [islandDoorGreen]:'#345646',
-      '#6d5743':'#805e43',
-  };
-  const finishPalettes = {
-    original: {},
-    chestnut: chestnutFinish,
-    'chestnut-light': chestnutFinish,
-    'warm-gray': {...chestnutFinish, '#e8e2d3':'#c8c5ba', '#efe5d5':'#f1ecdf'},
-    tea: {
-      [wood]:'#79563d', [shelfWood]:'#967553', [worktopWood]:'#9f7b55',
-      [doorGreen]:'#203c30', '#b85d55':'#aa5145',
-      '#6d5743':'#674b38', '#efe5d5':'#f0e6d9', '#e8e2d3':'#cfc5b4',
-      '#e5d5bb':'#e7dcc9',
-    },
-    pepper: {
-      [wood]:'#654836', [shelfWood]:'#8e6b4e', [worktopWood]:'#987557',
-      [doorGreen]:'#713a32', '#b85d55':'#b26655',
-      '#6d5743':'#5e4333', '#efe5d5':'#eee2d0', '#e8e2d3':'#c9bcab',
-      '#e5d5bb':'#e6d8c4',
-    },
-  };
+  const baseRoles = new Map(Object.entries(finishRoles).filter(([, color]) => color)
+    .map(([role, color]) => [color, role]));
   const finishMaterials = new Map();
-  const finishColors = new Set(Object.values(finishPalettes).flatMap(Object.keys));
-  scene.traverse(item=>{
-    if (!item.isMesh || !item.material?.color) return;
-    const key = '#'+item.material.color.getHexString();
-    if (finishColors.has(key)) finishMaterials.set(item.material,key);
+  scene.traverse(item => {
+    const material = item.material;
+    if (!item.isMesh || !material?.isMeshStandardMaterial) return;
+    const color = '#' + material.color.getHexString();
+    const role = cabinetFinishRoles.get(material) ?? material.userData.finishRole ?? baseRoles.get(color);
+    if (role) finishMaterials.set(material, {
+      role, color, baseRole: baseRoles.get(color),
+      fields: Object.fromEntries(finishFields.filter(field => field in material)
+        .map(field => [field, material[field]])),
+    });
   });
-  const cabinetFinishOverrides = {
-    chestnut: {coolerBase:'#263d33'},
-    'warm-gray': {
-      displayBack:'#eee7d8', displayShelf:'#bc9871',
-      coolerBase:'#20352c', curedMeatBack:'#e8decc', curedMeatRod:'#705037',
-      islandTop:'#c3a17d',
-    },
-    'chestnut-light': {
-      displayBack:'#b08b66', displayShelf:'#bd9972',
-      coolerBase:'#20352c', curedMeatBack:'#c09d78', curedMeatRod:'#705037',
-      islandTop:'#bc9670',
-    },
-  };
+  const presets = new Map(finishPresets.map(preset => [preset.style.id, preset]));
   function applyFinishPalette() {
-    const palette = finishPalettes[controls.getSnapshot().palette];
-    for (const [material,key] of finishMaterials) material.color.set(palette[key] ?? key);
-    const roleColors = cabinetFinishOverrides[controls.getSnapshot().palette] ?? {};
-    for (const [material,role] of cabinetFinishRoles) {
-      if (roleColors[role]) material.color.set(roleColors[role]);
+    const materials = presets.get(controls.getSnapshot().palette)?.materials ?? {};
+    const palette = Object.fromEntries(Object.entries(materials).filter(([role]) => finishRoles[role])
+      .map(([role, config]) => [finishRoles[role], config.baseColor]));
+    const roleColors = Object.fromEntries(Object.entries(materials).map(([role, config]) => [role, config.baseColor]));
+    for (const [material, original] of finishMaterials) {
+      const config = {...materials[original.baseRole], ...materials[original.role]};
+      material.color.set(config.baseColor ?? original.color);
+      for (const [field, value] of Object.entries(original.fields)) {
+        const next = config[field] ?? value;
+        if (field === 'transmission' && Boolean(material[field]) !== Boolean(next)) material.needsUpdate = true;
+        material[field] = next;
+      }
     }
     applyCatalogStyles(palette, roleColors);
   }
-  controls.actions.palette = palette => {
+  controls.actions.palette = (palette, persist = true) => {
     controls.update({palette});
     applyFinishPalette();
     draw();
-    saveSettings();
+    if (persist) saveSettings();
   };
-  if (previewComponent) controls.update({palette: 'chestnut-light'});
-  else if (Object.hasOwn(finishPalettes, savedSettings?.palette)) controls.update({palette: savedSettings.palette});
+  controls.actions.previewPreset = preset => {
+    presets.set(':preview', preset);
+    controls.update({preview: preset});
+    controls.actions.palette(':preview', false);
+  };
+  controls.actions.commitPreset = preset => {
+    presets.delete(':preview');
+    presets.set(preset.style.id, preset);
+    controls.update({presets: [...presets.values()], preview: null});
+    controls.actions.palette(preset.style.id);
+  };
+  const initialPalette = previewComponent ? 'chestnut-light'
+    : presets.has(savedSettings?.palette) ? savedSettings.palette : 'warm-gray';
+  controls.update({presets: [...presets.values()], palette: presets.has(initialPalette) ? initialPalette : presets.keys().next().value});
   applyFinishPalette();
   const resizeObserver = new ResizeObserver(requestDraw);
   resizeObserver.observe(host);

@@ -92,6 +92,7 @@ export function createCatalogDrawer({THREE, X, Z, scene, storeData, mesh, color,
         color: '#f1faf8', transmission: .96, roughness: .08,
         ior: 1.5, thickness: .006, side: THREE.DoubleSide
       });
+      glass.userData.finishRole = 'coolerGlass';
       for (const [a,b,c,d] of [
         [backLeft,backRight,shoulderRight,shoulderLeft],
         [shoulderLeft,shoulderRight,frontRight,frontLeft],

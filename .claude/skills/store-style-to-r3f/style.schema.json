@@ -22,11 +22,13 @@
       "properties": {
         "id": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
         },
         "name": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 80
         },
         "description": {
           "type": "string"
@@ -35,17 +37,33 @@
     },
     "materials": {
       "type": "object",
-      "minProperties": 1,
       "propertyNames": {
-        "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+        "enum": [
+          "floor",
+          "wall",
+          "cabinetBody",
+          "shelfWood",
+          "countertop",
+          "cabinetDoor",
+          "islandDoor",
+          "trimWood",
+          "wallPackage",
+          "ceiling",
+          "plasterWall",
+          "coolerGlass",
+          "displayBack",
+          "displayShelf",
+          "coolerBase",
+          "curedMeatBack",
+          "curedMeatRod",
+          "islandTop"
+        ]
       },
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "baseColor",
-          "roughness",
-          "metalness"
+          "baseColor"
         ],
         "properties": {
           "baseColor": {
@@ -61,60 +79,81 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1
-          },
-          "transmission": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
-          },
-          "clearcoat": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
-          },
-          "clearcoatRoughness": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
-          },
-          "ior": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 2.333
-          },
-          "thickness": {
-            "type": "number",
-            "minimum": 0,
-            "description": "Volume thickness in metres."
-          },
-          "textures": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "baseColor": {
-                "type": "string",
-                "minLength": 1
-              },
-              "normal": {
-                "type": "string",
-                "minLength": 1
-              },
-              "roughness": {
-                "type": "string",
-                "minLength": 1
-              },
-              "metalness": {
-                "type": "string",
-                "minLength": 1
-              },
-              "ao": {
-                "type": "string",
-                "minLength": 1
-              }
+          }
+        }
+      },
+      "properties": {
+        "coolerGlass": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "baseColor"
+          ],
+          "properties": {
+            "baseColor": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "roughness": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "metalness": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "transmission": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "clearcoat": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "clearcoatRoughness": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "ior": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 2.333
+            },
+            "thickness": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Volume thickness in metres."
             }
           }
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "style": {
+            "properties": {
+              "id": {
+                "const": "original"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "materials": {
+            "minProperties": 1
+          }
+        }
+      }
+    }
+  ]
 }

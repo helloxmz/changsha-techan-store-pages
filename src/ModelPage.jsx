@@ -1,4 +1,6 @@
-import {useSyncExternalStore} from 'react';
+import {useState, useSyncExternalStore} from 'react';
+import {saveFinishPresetDraft} from '../数据/读取数据.js';
+import {validateFinishPreset} from '../数据/配色方案.js';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 
@@ -12,7 +14,7 @@ function createModelControls() {
   const listeners = new Set();
   let state = {
     palette: 'warm-gray', view: 'overview', ready: false, enhanced: false, busy: false,
-    message: '', backend: '', roomHeight: 3.30,
+    message: '', backend: '', roomHeight: 3.30, presets: [],
     toggles: Object.fromEntries(Object.keys(layers).map(id => [id, id !== 'ceiling'])),
   };
   return {
@@ -29,6 +31,66 @@ function createModelControls() {
   };
 }
 
+function FinishPresetEditor({controls, state}) {
+  const [pending, setPending] = useState(null);
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function importPreset(event) {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      if (file.size > 64 * 1024) throw new Error('请选择小于 64 KB 的配色 JSON。');
+      const preset = validateFinishPreset(JSON.parse(await file.text()));
+      controls.actions.previewPreset(preset);
+      setPending(preset);
+      setStatus('正在预览「' + preset.style.name + '」。保存后写入 SQLite 草稿。');
+    } catch (error) {
+      setStatus(error instanceof SyntaxError ? '无法解析 JSON，请检查文件格式。' : error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    if (!pending || busy) return;
+    if (state.presets.some(preset => preset.style.id === pending.style.id)
+        && !confirm('用导入的配置更新同 ID 的配色方案？')) return;
+    setBusy(true);
+    try {
+      await saveFinishPresetDraft(pending);
+      controls.actions.commitPreset(pending);
+      setPending(null);
+      setStatus('已保存到 SQLite 草稿。可在首页发布到 GitHub。');
+    } catch (error) {
+      setStatus(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function exportPreset() {
+    const preset = state.preview ?? state.presets.find(item => item.style.id === state.palette);
+    if (!preset) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(preset, null, 2) + '\n'], {type: 'application/json'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = preset.style.id + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return <div className="toolbar" aria-label="管理配色方案">
+    <label>导入配色 JSON <input type="file" accept=".json,application/json"
+      disabled={!state.ready || busy} onChange={importPreset} /></label>
+    <button type="button" disabled={!state.ready} onClick={exportPreset}>导出当前配色</button>
+    <button type="button" disabled={!pending || busy} onClick={save}>保存配色到 SQLite 草稿</button>
+    <output role="status">{status}</output>
+  </div>;
+}
+
 function ModelPage({controls}) {
   const state = useSyncExternalStore(controls.subscribe, controls.getSnapshot);
   const actions = controls.actions;
@@ -38,12 +100,8 @@ function ModelPage({controls}) {
 <div className="toolbar" aria-label="模型视图">
 <label htmlFor="finish-palette">装修配色</label>
 <select value={state.palette} disabled={!state.ready} onChange={event => actions.palette(event.target.value)} id="finish-palette" aria-label="装修配色">
-  <option value="warm-gray">暖灰地面 · 米白背板</option>
-  <option value="chestnut-light">浅栗木 · 松柏绿</option>
-  <option value="chestnut">板栗木 · 松柏绿</option>
-  <option value="tea">茶褐木 · 墨松绿</option>
-  <option value="pepper">深榆木 · 干椒红</option>
-  <option value="original">原配色</option>
+  {state.presets.map(preset => <option key={preset.style.id} value={preset.style.id}>{preset.style.name}</option>)}
+  {state.preview && <option value=":preview">预览 · {state.preview.style.name}</option>}
 </select>
 {[['overview', '斜视'], ['entrance', '入口'], ['rear', '店尾'], ['top', '俯视']].map(([id, label]) =>
   <button type="button" key={id} disabled={!state.ready} aria-pressed={state.view === id} onClick={() => actions.view(id)}>{label}</button>)}
@@ -57,6 +115,7 @@ function ModelPage({controls}) {
   <label key={id}><input type="checkbox" checked={state.toggles[id]} disabled={!state.ready}
     onChange={event => actions.layer(id, event.target.checked)} /> {id === 'room-height' ? `${label} ${state.roomHeight.toFixed(2)} m` : label}</label>)}
 </div>
+<FinishPresetEditor controls={controls} state={state} />
 <div id="viewport" aria-label="可旋转的门店三维模型"><output id="tip" hidden></output></div>
 <p id="status">拖动旋转，按住 Shift 拖动平移，滚轮缩放，点击构件查看尺寸。橙色 P 为插座，紫色 C 为摄像头。墙体采用剖切表达，设备安装标高与未指定柜高为示意。左右沿墙组合柜为 0.70 m 带门底柜加 1.45 m 展示上柜，总高 2.15 m。</p>
 </main>
