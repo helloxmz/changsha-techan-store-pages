@@ -13,7 +13,7 @@ export default defineConfig({
   base: './',
   build: {
     rollupOptions: {
-      input: [resolve('index.html'), resolve('组件库/index.html'), ...storePages],
+      input: [resolve('index.html'), resolve('组件库/index.html'), resolve('产品库/index.html'), ...storePages],
     },
   },
   plugins: [react(), {

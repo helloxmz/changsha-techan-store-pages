@@ -56,7 +56,40 @@ function captureThumbnail(store, id, style) {
   });
 }
 
-function Card({component, store, usage, onSelect}) {
+function InlinePreview({store, component}) {
+  const frame = useRef(null);
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState('loading');
+  const {id, name, style} = component;
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setStatus('failed'), 15000);
+    function receive(event) {
+      if (event.origin !== location.origin || event.source !== frame.current?.contentWindow
+          || event.data?.type !== 'component-preview-ready' || event.data.id !== id) return;
+      clearTimeout(timeout);
+      event.source.postMessage({type: 'component-style-preview', id, style}, location.origin);
+      setStatus('ready');
+    }
+    window.addEventListener('message', receive);
+    return () => {
+      clearTimeout(timeout);
+      window.removeEventListener('message', receive);
+    };
+  }, [attempt, id, style]);
+
+  return <>
+    {status !== 'failed' && <iframe key={attempt} ref={frame} className="inline-model"
+      data-ready={status === 'ready'} title={name + '的交互式 3D 预览'} src={previewUrl(store, id)} />}
+    {status === 'loading' && <span className="inline-preview-action" role="status">正在加载 3D 预览…</span>}
+    {status === 'failed' && <button className="inline-preview-action" type="button" onClick={() => {
+      setStatus('loading');
+      setAttempt(value => value + 1);
+    }}>重试 3D 预览</button>}
+  </>;
+}
+
+function Card({component, store, usage, onSelect, isInteractive, onActivate}) {
   const row = useRef(null);
   const [image, setImage] = useState();
   const {id, name, category, style} = component;
@@ -80,16 +113,22 @@ function Card({component, store, usage, onSelect}) {
   }, [store, id, style]);
   const quantity = Object.values(usage).reduce((sum, placements) => sum + placements.length, 0);
   return <li ref={row}>
-    <button className="card" type="button" aria-haspopup="dialog" onClick={() => onSelect(id)}>
-      <span className="card-preview" aria-hidden="true">{image ? <img src={image} alt="" /> : image === null ? '预览暂不可用' : '载入预览…'}</span>
-      <span className="spec">{category}</span>
-      <span className="name">{name}</span>
-      <span className="spec">{sizeOf(component)} m · {quantity} 处引用</span>
-      <span className="swatches">
-        {[style.body, style.accent].map((color, index) => color && <span key={index} title={color} className="swatch" style={{backgroundColor: color}} />)}
-        {style.finish === 'grain' ? '木纹' : style.finish === 'matte' ? '纯色哑光' : Object.keys(style).length ? '自定义配色' : '继承门店配色'}
-      </span>
-    </button>
+    <article className="card card--preview component-card">
+      <div className="card-preview" onPointerEnter={event => {
+        if (event.pointerType === 'mouse') onActivate(id);
+      }}>
+        {image ? <img src={image} alt="" /> : <span>{image === null ? '缩略图暂不可用' : '载入缩略图…'}</span>}
+        {isInteractive
+          ? <InlinePreview store={store} component={component} />
+          : <button className="inline-preview-action" type="button" onClick={() => onActivate(id)}
+              aria-label={'开启 ' + name + ' 的 3D 预览'}>拖动旋转</button>}
+      </div>
+      <footer className="card-caption">
+        <button className="name component-name" type="button" aria-haspopup="dialog" onClick={() => onSelect(id)}>{name}</button>
+        <span className="spec">{category}</span>
+        <span className="spec card-dimensions">{sizeOf(component)} m · {quantity} 处引用</span>
+      </footer>
+    </article>
   </li>;
 }
 
@@ -193,6 +232,7 @@ function Catalog() {
   const [search, setSearch] = useState('');
   const [categories, setCategories] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [activePreview, setActivePreview] = useState(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -232,7 +272,7 @@ function Catalog() {
       <header>
         <nav aria-label="组件库导航"><a href="../index.html">← 返回门店首页</a></nav>
         <h1>门店组件库</h1>
-        <p>浏览可跨店复用的陈列、家具和设备，点击卡片查看详情。</p>
+        <p>在卡片预览区拖动旋转，点击组件名称查看详情和配色。</p>
       </header>
       <div className="filters">
         <label>搜索组件<input id="search" type="search" placeholder="名称、组件 ID 或门店"
@@ -250,7 +290,9 @@ function Catalog() {
       </div>
       {error && <p role="alert">无法读取 SQLite 数据。请刷新页面重试。</p>}
       <ul id="catalog" aria-label="组件列表">{visible?.map(component =>
-        <Card key={component.id} component={component} store={store} usage={usage[component.id] ?? {}} onSelect={setSelected} />)}</ul>
+        <Card key={component.id} component={component} store={store} usage={usage[component.id] ?? {}}
+          isInteractive={!detail && activePreview === component.id} onActivate={setActivePreview}
+          onSelect={id => { setActivePreview(null); setSelected(id); }} />)}</ul>
     </main>
     {detail && <ComponentDetail key={detail.id} component={detail} store={store} usage={usage[detail.id] ?? {}}
       busy={busy} onClose={() => setSelected(null)} onSave={save} />}

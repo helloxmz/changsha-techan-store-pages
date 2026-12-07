@@ -77,7 +77,7 @@ function Home() {
     <header>
       <span className="brand">长沙特产店</span>
       <h1>门店设计</h1>
-      <p><a href="./组件库/index.html">门店组件库 <span aria-hidden="true">→</span></a></p>
+      <p><a href="./组件库/index.html">门店组件库 <span aria-hidden="true">→</span></a> <a href="./产品库/index.html">产品组件库 <span aria-hidden="true">→</span></a></p>
     </header>
     <section className="stores" aria-label="门店列表">
       {stores.map((name, index) => {
