@@ -770,13 +770,24 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   let drag;
   let wheelIdleTimer = 0;
   function requestDraw() {
+    invalidateAnchorsIfMoved();
     if (!pendingFrame) pendingFrame = requestAnimationFrame(() => {
       pendingFrame = 0;
       draw();
     });
   }
   let advanceModelFrame;
+  let capturedView;
+  function viewSignature() {
+    return [angle, elevation, span, focusY, ...panOffset.toArray(), host.clientWidth, host.clientHeight].join(',');
+  }
+  function invalidateAnchorsIfMoved() {
+    if (capturedView === undefined || capturedView === viewSignature()) return;
+    capturedView = undefined;
+    controls.update({anchorCaptureId: null});
+  }
   function draw() {
+    invalidateAnchorsIfMoved();
     const width = host.clientWidth;
     const height = host.clientHeight;
     if (!width || !height) return;
@@ -827,6 +838,17 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     }
     renderer.render(getPreviewScene() ?? scene, camera);
   }
+  controls.actions.captureAnchors = async () => {
+    const {captureSpatialAnchors} = await import('../../../渲染/空间锚点.js');
+    if (disposed || !advanceModelFrame || !host.clientWidth || !host.clientHeight) {
+      throw new Error('三维画布尚未就绪。');
+    }
+    const images = captureSpatialAnchors({renderer, scene, camera, redraw: draw});
+    const id = new Date().toISOString().replace(/[:.]/g, '-');
+    capturedView = viewSignature();
+    controls.update({anchorCaptureId: id});
+    return {...images, id};
+  };
   function setView(view) {
     currentView=view;
     [angle,elevation,span,focusY]=views[view];

@@ -91,6 +91,38 @@ function FinishPresetEditor({controls, state}) {
   </div>;
 }
 
+function SpatialAnchors({controls, disabled, captureId}) {
+  const [images, setImages] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+
+  async function capture() {
+    setBusy(true);
+    setImages(null);
+    setStatus('正在提取当前视角…');
+    try {
+      setImages(await controls.actions.captureAnchors());
+      setStatus('已提取同一视角的两张 PNG。');
+    } catch (error) {
+      console.error(error);
+      setStatus('导出失败，请调整视角或刷新后重试。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const current = images && images.id === captureId;
+  const stale = images && !current;
+  return <>
+    <button type="button" disabled={disabled || busy} onClick={capture}>提取空间锚点</button>
+    {current && <>
+      <a href={images.color} download={`spatial-anchor-color-${images.id}.png`}>下载彩色图</a>
+      <a href={images.depth} download={`spatial-anchor-depth-${images.id}.png`}>下载深度图</a>
+    </>}
+    <output role="status">{stale ? '视角已变化，请重新提取空间锚点。' : status}</output>
+  </>;
+}
+
 function ModelPage({controls}) {
   const state = useSyncExternalStore(controls.subscribe, controls.getSnapshot);
   const actions = controls.actions;
@@ -98,6 +130,7 @@ function ModelPage({controls}) {
 <main>
 <header><a className="home-link" href="../../../index.html"><span aria-hidden="true">←&nbsp;</span>返回门店首页</a><h1>长沙黄兴广场沃尔玛侧街店</h1><p>3D 摆位模型 · DEV 待审阅　<a href="平面.html">查看平面图</a>　<a href="../../../组件库/index.html">组件库</a></p></header>
 <div className="toolbar" aria-label="模型视图">
+<SpatialAnchors controls={controls} disabled={!state.ready || state.busy} captureId={state.anchorCaptureId} />
 <label htmlFor="finish-palette">装修配色</label>
 <select value={state.palette} disabled={!state.ready} onChange={event => actions.palette(event.target.value)} id="finish-palette" aria-label="装修配色">
   {state.presets.map(preset => <option key={preset.style.id} value={preset.style.id}>{preset.style.name}</option>)}
