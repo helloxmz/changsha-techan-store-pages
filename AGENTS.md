@@ -14,6 +14,13 @@
 
 修改门店 3D 模型、首页 3D 预览或组件库 3D 预览时，使用 [CloudAI-X/threejs-skills](https://github.com/CloudAI-X/threejs-skills) 中与任务对应的技能。开始前读对应的 `SKILL.md`，按任务只加载所需技能。
 
+涉及渲染、性能或架构审查时，同时按任务参考 [emalorenzo/three-agent-skills](https://github.com/emalorenzo/three-agent-skills)：
+
+- `three-best-practices` 用于 Three.js 渲染循环、GPU 资源释放、材质和 WebGPU/TSL 实现。
+- `r3f-best-practices` 用于 R3F 画布生命周期、`useFrame`、React 重渲染与交互状态。
+
+采用示例前对照本项目的依赖版本、WebGPU 优先策略、按需绘制和 DPR 上限 2。
+
 | 任务 | 技能 |
 | --- | --- |
 | 场景、相机、渲染和取景 | `threejs-fundamentals` |
@@ -54,13 +61,13 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 ### 缺失时自动安装
 
-1. 已在会话技能清单中的技能，直接通过其提供的位置读取。若清单未列出，检查 `$CODEX_HOME/skills/<技能名>/SKILL.md`。未设置 `CODEX_HOME` 时使用 `~/.codex`。
-2. 如所需技能缺失，在 Codex 中优先用 `skill-installer`。只安装缺失的技能，不覆盖已安装的版本。以下以几何技能为例，将路径换成所需技能的仓库目录。
+1. 优先读取项目内 `.claude/skills/<技能名>/SKILL.md`。项目内缺少时，可查会话技能清单、`~/.codex/skills` 或 `~/.agents/skills`。
+2. 缺少上游技能时，核对所属仓库及技能路径，再使用项目内的 `skill-installer` 补到 `.claude/skills`。保留已有版本。以 CloudAI-X 的几何技能为例，在项目根目录运行：
    ```sh
-   python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-installer/scripts/install-skill-from-github.py" \
-     --repo CloudAI-X/threejs-skills --path skills/threejs-geometry
+   python3 .claude/skills/skill-installer/scripts/install-skill-from-github.py \
+     --repo CloudAI-X/threejs-skills --path skills/threejs-geometry --dest .claude/skills
    ```
-3. 安装后检查目标 `SKILL.md`，在当前任务中直接读取并继续。如安装失败，记录实际错误，并结合项目现有实现与对应版本的官方文档继续可完成的工作。
+3. 安装后检查目标 `SKILL.md` 和它引用的配套文件。安装失败时记录实际错误，结合当前代码和对应版本的官方文档继续。
 
 应用技能示例前，核对项目实际使用的 Three.js 版本和渲染器。技能示例可能面向更新版本，采用前验证相关 API 的兼容性。涉及共享绘制逻辑时，验证完整门店模型、首页嵌入预览和组件库预览。
 
@@ -78,3 +85,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - `src/ModelCanvas.jsx` 负责 R3F 画布和按需绘制。Three.js 模块负责几何、材质、相机拖动、缩放与拾取。相机拖动和逐帧数据留在渲染层。保留 WebGPU 优先和 DPR 上限 2。
 - 首页使用惰性加载的 iframe，门店卡片进入视口后自动显示交互式 3D。组件缩略图按数据库资源版本、门店、组件 ID 和样式在当前页面会话内缓存。筛选后重新显示同一组件时复用缓存，样式变化使用对应的新预览。
 - 保留 SQLite 读取、草稿保存与发布流程。涉及共享场景、布局或预览时，验收首页自动预览、完整模型、平面图、组件详情和缩略图。分别记录构建和浏览器实测结果。
+
+## 风格材质 JSON 到 R3F
+
+涉及门店风格、PBR 饰面或对应场景实现时，按 [门店风格与 R3F 场景技能](.claude/skills/store-style-to-r3f/SKILL.md) 执行。先参考 [liuqing0224/interior-design-skills](https://github.com/liuqing0224/interior-design-skills) 的 `interior-concept` 与 `interior-finishes`，按 [风格材质 schema](.claude/skills/store-style-to-r3f/style.schema.json) 输出 JSON。再使用项目内的 [CloudAI-X R3F 技能](.claude/skills/threejs-react-three-fiber/SKILL.md) 生成或更新直接消费该 JSON 的场景组件。可单独要求方案或完整实现，生成过程遵守现有布局、渲染和预览约定。
