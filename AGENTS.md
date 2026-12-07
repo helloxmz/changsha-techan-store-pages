@@ -4,6 +4,12 @@
 - 涉及尺寸、数据和结论时，优先核对仓库数据及实测依据。发现方案有风险时，说明依据、代价和替代方案。
 - 前端设计优先使用 `ui-ux-pro-max` 和 `frontend-design`。
 
+## 本地开发与部署
+
+- 在项目根目录运行 `./start.sh`。脚本通过 Vite 启动本地开发服务，React 插件提供 Fast Refresh。打开终端显示的地址。手动启动可运行 `npm ci` 再运行 `npm run dev`。
+- 首页、组件库、平面图和 3D 模型各有一个 Vite HTML 入口。保留现有 URL 和仓库子路径。入口通过带 `src` 的模块脚本加载外部 JS 或 JSX。模型和平面图分别使用 `模型入口.js` 和 `平面入口.js`，避免在中文路径页面重新引入 Vite 的内联模块代理。
+- `npm run build` 生成 `dist/`，`npm run preview` 用于本地查看构建结果。GitHub Pages 的来源为 GitHub Actions，由 `.github/workflows/pages.yml` 构建并发布 `dist/`。
+
 ## Three.js 技能
 
 修改门店 3D 模型、首页 3D 预览或组件库 3D 预览时，使用 [CloudAI-X/threejs-skills](https://github.com/CloudAI-X/threejs-skills) 中与任务对应的技能。开始前读对应的 `SKILL.md`，按任务只加载所需技能。
@@ -15,6 +21,8 @@
 | 配色、表面效果、灯光和贴图 | 按需使用 `threejs-materials`、`threejs-lighting`、`threejs-textures` |
 | 旋转、缩放、拖动和对象拾取 | `threejs-interaction` |
 | 卡顿、绘制开销和显存 | `threejs-performance` |
+| R3F 画布、渲染循环及资源生命周期 | `threejs-react-three-fiber` |
+| WebGPU 和 TSL 后期效果 | `threejs-postprocessing` |
 
 ### 3D 建模流程
 
@@ -38,7 +46,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 ### 当前增强管线与验收
 
-- 项目使用 Three.js r187。R3F 挂载场景，优先初始化 WebGPURenderer，无法使用时以 WebGLRenderer 提供 WebGL 2 回退。版本以锁文件为准。开发运行 `npm ci` 和 `npm run dev`，使用 `npm run build` 生成 `dist/`，再用 `npm run preview` 检查生产构建。GitHub Pages 使用 GitHub Actions 工作流部署 `dist/`，保留原有页面 URL。
+- 项目使用 React、R3F、Vite 和 Three.js r187，具体版本以 `package.json` 与锁文件为准。R3F 挂载场景，优先初始化 WebGPURenderer，无法使用时以 WebGLRenderer 提供 WebGL 2 回退。
 - WebGPU 渲染器使用 `setPixelRatio()` 与 `setSize()` 配置画布尺寸。读取初始化后的实际 backend，以此选择阴影设置并在界面标示当前渲染器。首页、组件缩略图和完整模型共享 WebGPU/WebGL 2 兼容路径。
 - WebGPU 写实增强使用 TSL 管线，包含 GTAO、轻微泛光、RoomEnvironment 与 ACES。WebGL 2 回退使用 N8AO、SMAA 和独立的 ACES 通道。
 - 调整材料时按表面性质选属性。真实玻璃才考虑透射，烤漆或釉面才加透明涂层，布帘才试绒面。使用与几何体 UV 匹配的遮蔽贴图，按画面对照调整强度。常规与增强模式用同一视角和配色比较，注意高光过曝、暗部压黑和透明材质异常。
@@ -66,4 +74,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 | [Home_View](https://github.com/lohith9/Home_View) | 平面图和 3D 共用一份设计数据，界面状态与门店设计数据分开。SQLite 是门店数据来源。 |
 | [pmndrs/react-three-examples](https://github.com/pmndrs/react-three-examples) | R3F 场景组件、WebGPU 与 TSL 后期处理、按需渲染和 Pages 子路径部署。核对示例 API 与本项目安装版本。 |
 
-页面和表单由 React 管理，3D 场景由 R3F 挂载。几何、材质和布局算法可复用现有 Three.js 模块。保留已有页面地址、SQLite 草稿与发布流程、WebGPU 优先和 DPR 上限 2。
+- 页面和表单由 React 管理。`src/ModelPage.jsx` 通过状态和动作接口管理视角、配色、图层、写实增强及工具栏提示。场景需要更新店内总高等标签时，走同一状态接口，避免用 DOM 查询或直接修改 React 管理的节点。
+- `src/ModelCanvas.jsx` 负责 R3F 画布和按需绘制。Three.js 模块负责几何、材质、相机拖动、缩放与拾取。相机拖动和逐帧数据留在渲染层。保留 WebGPU 优先和 DPR 上限 2。
+- 首页使用惰性加载的 iframe，门店卡片进入视口后自动显示交互式 3D。组件缩略图按数据库资源版本、门店、组件 ID 和样式在当前页面会话内缓存。筛选后重新显示同一组件时复用缓存，样式变化使用对应的新预览。
+- 保留 SQLite 读取、草稿保存与发布流程。涉及共享场景、布局或预览时，验收首页自动预览、完整模型、平面图、组件详情和缩略图。分别记录构建和浏览器实测结果。
