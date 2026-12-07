@@ -83,9 +83,12 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   const target = new THREE.Vector3(0, .55, 0);
   const picking = [];
   const labels = new THREE.Group();
-  const services = new THREE.Group();
+  const outlets = new THREE.Group();
+  const cameras = new THREE.Group();
   const upper = new THREE.Group();
-  scene.add(labels, services, upper);
+  const upperLabels = new THREE.Group();
+  labels.add(upperLabels);
+  scene.add(labels, outlets, cameras, upper);
 
   const X = x => (x - 574) / storeData.scale.x;
   const Z = y => (y - 749) / storeData.scale.y;
@@ -450,7 +453,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   const drawCatalogMachine = createMachineDrawer({THREE, X, Z, scene, storeData, mesh, color, wood, worktopWood, doorGreen});
   const drawCatalogFixtures = createCatalogDrawer({
     THREE, X, Z, scene, storeData, mesh, color, wood, worktopWood, shelfWood, doorGreen, islandDoorGreen,
-    withCatalogFixture, drawChangshaWall, drawCatalogMachine, badge, displayShelves, upper, openDisplay,
+    withCatalogFixture, drawChangshaWall, drawCatalogMachine, badge, displayShelves, upper, upperLabels, openDisplay,
     lowerHeight, lowerDoors, block, cabinetFinishRoles, signArt, previewComponent,
     setCoolerLogo(callback) { drawCoolerLogo = callback; },
   });
@@ -463,8 +466,9 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   block(...rearLeft,interiorWidth,leftWallDepth,roomHeight,.065,'#f3eee3',ceiling,ceilingInfo);
   block(...step,frontRight[0]-step[0],frontLeft[1]-step[1],roomHeight,.065,'#f3eee3',ceiling,ceilingInfo);
 
-  const sideWalls = new THREE.Group();
-  scene.add(sideWalls);
+  const leftWall = new THREE.Group();
+  const rightWall = new THREE.Group();
+  scene.add(leftWall, rightWall);
   const plasterCanvas = document.createElement('canvas');
   plasterCanvas.width = plasterCanvas.height = 512;
   const plaster = plasterCanvas.getContext('2d');
@@ -493,8 +497,6 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   plasterMap.anisotropy = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 4);
   const plasterMaterial = new THREE.MeshStandardMaterial({map:plasterMap,roughness:.96});
   plasterMaterial.userData.finishRole = 'plasterWall';
-  const tofuDisplay = new THREE.Group();
-  sideWalls.add(tofuDisplay);
   const tofuInfo = '袋装臭豆腐挂陈 · 12 号柜靠店尾一侧，顶边离地 2.15 m，与柜顶齐平。';
   const pouchCanvas = document.createElement('canvas');
   pouchCanvas.width = 128;
@@ -535,7 +537,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   const instanceTransform = new THREE.Object3D();
   for (const item of [shelfInstances,bagBodies,bagFaces,bagHooks]) {
     item.userData.info = tofuInfo;
-    tofuDisplay.add(item);
+    rightWall.add(item);
     picking.push(item);
   }
   let shelfIndex = 0;
@@ -570,16 +572,16 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     item.computeBoundingSphere();
   }
 
-  for (const [name,x,y,length,base] of [
-    ['左墙 · 仓库段',rearLeft[0]-10,rearLeft[1],storageFront-rearLeft[1],storageWallHeight],
-    ['左墙',rearLeft[0]-10,storageFront,streetLeft[1]-storageFront,.32],
-    ['右墙',...rearRight,rightWallDepth,.32],
+  for (const [parent,name,x,y,length,base] of [
+    [leftWall,'左墙 · 仓库段',rearLeft[0]-10,rearLeft[1],storageFront-rearLeft[1],storageWallHeight],
+    [leftWall,'左墙',rearLeft[0]-10,storageFront,streetLeft[1]-storageFront,.32],
+    [rightWall,'右墙',...rearRight,rightWallDepth,.32],
   ]) {
     const height = roomHeight-base;
     const geometry = new THREE.BoxGeometry(10/storeData.scale.x,height,length/storeData.scale.y);
     const uv = geometry.attributes.uv;
     for (let i=0; i<8; i++) uv.setXY(i,uv.getX(i)*length/storeData.scale.y,uv.getY(i)*height);
-    const wall = mesh(geometry,plasterMaterial,sideWalls,name+' · 米白色稻草漆，墙顶标高 3.30 m。');
+    const wall = mesh(geometry,plasterMaterial,parent,name+' · 米白色稻草漆，墙顶标高 3.30 m。');
     wall.receiveShadow = !previewComponent;
     wall.position.set(X(x+5),base+height/2,Z(y+length/2));
   }
@@ -731,12 +733,13 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     const cameraPoint = code.startsWith('C');
     const tint = cameraPoint ? '#673d90' : '#a3431d';
     const level = cameraPoint ? 2.30 : .12;
-    const symbol = mesh(new THREE.SphereGeometry(.055,16,12),color(tint),services,text+' · 安装标高待定');
+    const parent = cameraPoint ? cameras : outlets;
+    const symbol = mesh(new THREE.SphereGeometry(.055,16,12),color(tint),parent,text+' · 安装标高待定');
     symbol.position.set(X(x),level,Z(y));
-    badge(code,x,y,level+.14,services,tint);
+    badge(code,x,y,level+.14,parent,tint);
     if (direction) {
       const heading = new THREE.Vector3(direction[0]/storeData.scale.x,-12/storeData.scale.y,direction[1]/storeData.scale.y).normalize();
-      services.add(new THREE.ArrowHelper(heading,symbol.position,.43,tint,.12,.08));
+      parent.add(new THREE.ArrowHelper(heading,symbol.position,.43,tint,.12,.08));
     }
   }
 
@@ -859,16 +862,18 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     draw();
   }
   controls.actions.view = view => { setView(view); saveSettings(); };
-  const groups = {labels, services, upper, 'room-height': heightGuide, 'side-walls': sideWalls,
+  const groups = {labels, outlets, cameras, upper, 'room-height': heightGuide, 'left-wall': leftWall, 'right-wall': rightWall,
     ceiling, 'track-lights': trackLights, 'product-signs': productSigns};
   function setLayer(id, visible) {
     const group = groups[id];
     group.visible = visible;
+    if (group === upper) upperLabels.visible = visible;
     if (group === trackLights) group.traverse(item => { if (item.isLight) item.visible = visible; });
   }
   const toggles = {...controls.getSnapshot().toggles};
   for (const id of Object.keys(groups)) {
-    const saved = savedSettings?.toggles?.[id];
+    const saved = savedSettings?.toggles?.[id] ??
+      ((id === 'outlets' || id === 'cameras') ? savedSettings?.toggles?.services : undefined);
     if (typeof saved === 'boolean') toggles[id] = saved;
     setLayer(id, toggles[id]);
   }

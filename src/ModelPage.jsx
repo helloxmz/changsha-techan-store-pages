@@ -5,8 +5,8 @@ import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 
 const layers = {
-  labels: '柜号', services: '插座与监控', 'product-signs': '商品吊牌',
-  'track-lights': '吊装轨道射灯', 'side-walls': '左右墙面', ceiling: '天花板',
+  labels: '柜号', outlets: '插座（P）', cameras: '摄像头（C）', 'product-signs': '商品吊牌',
+  'track-lights': '吊装轨道射灯', 'left-wall': '左墙面', 'right-wall': '右墙面', ceiling: '天花板',
   'room-height': '店内总高', upper: '05A、06A 上柜',
 };
 
@@ -15,7 +15,7 @@ function createModelControls() {
   let state = {
     palette: 'warm-gray', view: 'overview', ready: false, enhanced: false, busy: false,
     message: '', backend: '', roomHeight: 3.30, presets: [],
-    toggles: Object.fromEntries(Object.keys(layers).map(id => [id, id !== 'ceiling'])),
+    toggles: Object.fromEntries(Object.keys(layers).map(id => [id, id !== 'ceiling' && id !== 'right-wall'])),
   };
   return {
     getSnapshot: () => state,
@@ -82,11 +82,11 @@ function FinishPresetEditor({controls, state}) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <div className="toolbar" aria-label="管理配色方案">
-    <label>导入配色 JSON <input type="file" accept=".json,application/json"
+  return <div className="toolbar-group palette-tools" role="group" aria-label="管理配色方案">
+    <label className="file-action">导入配色 JSON<input type="file" accept=".json,application/json"
       disabled={!state.ready || busy} onChange={importPreset} /></label>
-    <button type="button" disabled={!state.ready} onClick={exportPreset}>导出当前配色</button>
-    <button type="button" disabled={!pending || busy} onClick={save}>保存配色到 SQLite 草稿</button>
+    <button type="button" disabled={!state.ready} onClick={exportPreset}>导出配色</button>
+    <button type="button" disabled={!pending || busy} onClick={save}>保存配色草稿</button>
     <output role="status">{status}</output>
   </div>;
 }
@@ -129,7 +129,8 @@ function ModelPage({controls}) {
   return (
 <main>
 <header><a className="home-link" href="../../../index.html"><span aria-hidden="true">←&nbsp;</span>返回门店首页</a><h1>长沙黄兴广场沃尔玛侧街店</h1><p>3D 摆位模型 · DEV 待审阅　<a href="平面.html">查看平面图</a>　<a href="../../../组件库/index.html">组件库</a></p></header>
-<div className="toolbar" aria-label="模型视图">
+<div className="model-tools">
+<div className="toolbar" role="group" aria-label="模型视图">
 <SpatialAnchors controls={controls} disabled={!state.ready || state.busy} captureId={state.anchorCaptureId} />
 <label htmlFor="finish-palette">装修配色</label>
 <select value={state.palette} disabled={!state.ready} onChange={event => actions.palette(event.target.value)} id="finish-palette" aria-label="装修配色">
@@ -144,11 +145,19 @@ function ModelPage({controls}) {
   onChange={event => actions.enhance(event.target.checked)} /> 写实增强</label>
 <span role="status">{state.backend && '渲染器：' + state.backend}</span>
 <span role="status">{state.message}</span>
+</div>
+<div className="toolbar toolbar-secondary">
+<div className="toolbar-group" role="group" aria-label="模型图层">
 {Object.entries(layers).map(([id, label]) =>
-  <label key={id}><input type="checkbox" checked={state.toggles[id]} disabled={!state.ready}
+  id === 'left-wall' || id === 'right-wall'
+    ? <button type="button" key={id} disabled={!state.ready} aria-pressed={state.toggles[id]}
+        onClick={() => actions.layer(id, !state.toggles[id])}>{label}</button>
+    : <label key={id}><input type="checkbox" checked={state.toggles[id]} disabled={!state.ready}
     onChange={event => actions.layer(id, event.target.checked)} /> {id === 'room-height' ? `${label} ${state.roomHeight.toFixed(2)} m` : label}</label>)}
 </div>
 <FinishPresetEditor controls={controls} state={state} />
+</div>
+</div>
 <div id="viewport" aria-label="可旋转的门店三维模型"><output id="tip" hidden></output></div>
 <p id="status">拖动旋转，按住 Shift 拖动平移，滚轮缩放，点击构件查看尺寸。橙色 P 为插座，紫色 C 为摄像头。墙体采用剖切表达，设备安装标高与未指定柜高为示意。左右沿墙组合柜为 0.70 m 带门底柜加 1.45 m 展示上柜，总高 2.15 m。</p>
 </main>

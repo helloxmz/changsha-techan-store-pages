@@ -1,4 +1,4 @@
-export function createCatalogDrawer({THREE, X, Z, scene, storeData, mesh, color, wood, worktopWood, shelfWood, doorGreen, islandDoorGreen, withCatalogFixture, drawChangshaWall, drawCatalogMachine, badge, displayShelves, upper, openDisplay, lowerHeight, lowerDoors, block, cabinetFinishRoles, signArt, setCoolerLogo, previewComponent}) {
+export function createCatalogDrawer({THREE, X, Z, scene, storeData, mesh, color, wood, worktopWood, shelfWood, doorGreen, islandDoorGreen, withCatalogFixture, drawChangshaWall, drawCatalogMachine, badge, displayShelves, upper, upperLabels, openDisplay, lowerHeight, lowerDoors, block, cabinetFinishRoles, signArt, setCoolerLogo, previewComponent}) {
   // 使用门店模型提供的材质、场景和绘制函数。场地专属结构由门店绘制。
   function drawCatalogFixtures(fixtures) {
     for (const f of fixtures) {
@@ -22,7 +22,7 @@ export function createCatalogDrawer({THREE, X, Z, scene, storeData, mesh, color,
     }
     if (kind === 'upper') {
       displayShelves(x,y,w,d,false,upper,detail,{columns:2,openBottom:openDisplay});
-      badge(id,x+w/2,y+d/2,2.48,upper);
+      badge(id,x+w/2,y+d/2,2.48,upperLabels);
       return;
     }
     if (kind === 'wall-display' || kind === 'slanted-display') {
