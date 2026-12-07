@@ -1,0 +1,16 @@
+{
+  "name": "changsha-store-pages",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:3d": "esbuild 渲染/浏览器入口.js --bundle --splitting --format=esm --minify --legal-comments=external --outdir=渲染/vendor --entry-names=renderer"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "n8ao": "2.1.1",
+    "postprocessing": "6.39.6"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

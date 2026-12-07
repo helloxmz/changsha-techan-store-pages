@@ -1,0 +1,2 @@
+# Bundled shaders retain upstream whitespace.
+渲染/vendor/*.js -whitespace
