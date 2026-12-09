@@ -8,7 +8,7 @@
 
 - 在项目根目录运行 `./start.sh`。脚本通过 Vite 启动本地开发服务，React 插件提供 Fast Refresh。打开终端显示的地址。手动启动可运行 `npm ci` 再运行 `npm run dev`。
 - **单入口**：整个站点只有一个 `index.html`，加载 `src/App.jsx`，按查询参数分发：
-  `?page=home|model|plan|catalog|products`，门店用 `?store=<门店名>`，`edit` / `component-preview` / `store-preview` 等参数原样透传。`渲染/`、`组件库/`、`产品库/`、`门店/`、`数据/` 已全部并入 `src/`，仓库顶层只剩 `src/`、`测试/`、`index.html` 与配置。
+  `?page=home|model|plan|catalog|products`，门店用 `?store=<门店名>`，`edit` / `component-preview` / `store-preview` 等参数原样透传。`渲染/`、`组件库/`、`产品库/`、`门店/` 已并入 `src/`；**数据库单独放在仓库根的 `数据/`**（数据不是源码，见下方说明）。顶层只剩 `src/`、`数据/`、`测试/`、`index.html` 与配置。
 - 新增门店 = **一条 `stores` 记录 + 若干 `fixtures` 记录**，不再需要任何目录或 HTML。已用只插数据的方式实测：新店按自己的层高、轮廓、招牌文字正常出图。
 - HTML 只做入口：`doctype`、`meta`、`title`、`#app`、一行模块脚本。样式放 `src/styles/*.css` 并在对应 JSX/JS 里 `import`，不写内联 `<style>` 或业务 `<script>`；`file://` 提示统一走 `src/lib/dev-guard.js`。
 - `npm run build` 生成 `dist/`，`npm run preview` 用于本地查看构建结果。GitHub Pages 的来源为 GitHub Actions，由 `.github/workflows/pages.yml` 构建并发布 `dist/`。
@@ -124,7 +124,9 @@ src/
   render/       Three.js 层：浏览器入口、画质增强、空间锚点
     门店/        店铺场景、平面绘制、门店布局计算、编辑器/、结构/
   domain/       领域绘制与数据：components/（柜体、设备、墙面、样式、解析）、products/（商品模型与清单）
-  data/         读取数据（sql.js 加载、草稿、发布）、配色方案，以及 门店设计.sqlite 与 vendor/sql-wasm
+  data/         读取数据（sql.js 加载、草稿、发布）、配色方案、vendor/sql-wasm
+
+数据/门店设计.sqlite   ← 仓库根，唯一的数据库文件
 ```
 
 - 新增页面放 `pages/`，新增面板或画布组件放 `components/`（编辑器相关进 `components/editor/`），状态容器放 `state/`，样式放 `styles/`。不要在 `src/` 根目录再加业务文件。
@@ -132,7 +134,8 @@ src/
 - 改目录或改样式后必须跑第 8 套「页面冒烟」：模型页回归全过也可能别的页面已经白屏或缩略图不生成。
 - 跨目录引用注意相对深度：`pages/**`、`components/**`、`domain/**` 引用 `数据/` 都是 `../../`，`components/*/**` 与 `render/门店/**` 是 `../../../`，`render/门店/编辑器/**` 是 `../../../../`。
 - 门店相关页面不再按门店分目录：样式与逻辑共用一份，差异全部来自 SQLite。加门店只插数据，不要新建目录。
-- 数据库与 sql.js 运行时在 `src/data/`：`门店设计.sqlite` 与 `vendor/sql-wasm.{js,wasm}` 都由 `new URL(..., import.meta.url)` 引用，构建时作为哈希资源产出（`dist/assets/门店设计-*.sqlite`）。发布流程写入的仓库路径是 `src/data/门店设计.sqlite`，本地写回中间件同样指向该文件——改数据位置时这三处必须同步。
+- **数据库放仓库根的 `数据/门店设计.sqlite`**，代码与运行时（`读取数据.js`、`配色方案.js`、`vendor/sql-wasm`）在 `src/data/`。理由：这份 sqlite 是会被每次发布改写的二进制数据，放在 `src/` 会让源码目录出现二进制 diff。它由 `new URL('../../数据/门店设计.sqlite', import.meta.url)` 引用，构建时仍作为哈希资源产出（`dist/assets/门店设计-*.sqlite`）。
+- 改数据位置时**四处必须同步**：`src/data/读取数据.js` 的 fetch、发布流程的仓库路径（当前 `数据/门店设计.sqlite`）、`vite.config.js` 写回中间件、`src/lib/thumbnails.js` 的缓存键 URL。
 
 ## React 与 React Three Fiber 开发参考
 
