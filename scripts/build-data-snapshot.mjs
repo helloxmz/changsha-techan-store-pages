@@ -1,0 +1,75 @@
+// 从 data/store-design.sqlite 生成只读快照 data/store-design.snapshot.json。
+//
+// 为什么要有它：页面首屏只需要"读出数据"，却得先下载 sql.js 的 wasm（688KB，
+// gzip 后仍 333KB）。同一份内容做成 JSON 只有 13.6KB（gzip 4.8KB），
+// 慢网下首屏从"等 300KB+"变成"等 5KB"。
+//
+// 约束：快照只是 SQLite 的派生产物，永远不是数据来源。
+// - 每次构建、开发服务器启动、以及写回数据库之后都会重新生成，避免过期。
+// - 只有"没有本地草稿时"的读取走快照；一旦有草稿或要写入，仍走 sql.js + sqlite。
+import {DatabaseSync} from 'node:sqlite';
+import {readFile, writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+
+const ROOT = resolve(new URL('..', import.meta.url).pathname);
+export const DATABASE = resolve(ROOT, 'data/store-design.sqlite');
+export const SNAPSHOT = resolve(ROOT, 'data/store-design.snapshot.json');
+
+export function buildSnapshot(databasePath = DATABASE) {
+  const database = new DatabaseSync(databasePath, {readOnly: true});
+  try {
+    const all = (sql, ...params) => database.prepare(sql).all(...params);
+    const snapshot = {
+      version: 1,
+      stores: all('SELECT name, layout FROM stores ORDER BY name')
+        .map(row => ({name: row.name, layout: JSON.parse(row.layout)})),
+      // 字段语义与 src/data/readData.ts 的 parseComponent 保持一致
+      components: all('SELECT data, base_elevation, collision, wall_finish FROM components ORDER BY position')
+        .map(row => ({
+          ...JSON.parse(row.data),
+          baseElevation: Number(row.base_elevation) || 0,
+          collision: Number(row.collision) !== 0,
+          wallFinish: Number(row.wall_finish) !== 0,
+        })),
+      usage: {},
+      fixtures: {},
+      presets: all('SELECT data FROM finish_presets ORDER BY position, id').map(row => JSON.parse(row.data)),
+      products: all('SELECT id, name, category, form FROM products ORDER BY position, rowid'),
+    };
+    for (const row of all('SELECT component_id, store, placements FROM component_usage ORDER BY rowid')) {
+      (snapshot.usage[row.component_id] ??= {})[row.store] = JSON.parse(row.placements);
+    }
+    for (const store of snapshot.stores) {
+      snapshot.fixtures[store.name] = all(
+        'SELECT data FROM fixtures WHERE store = ? ORDER BY position', store.name)
+        .map(row => JSON.parse(row.data));
+    }
+    return snapshot;
+  } finally {
+    database.close();
+  }
+}
+
+/** 重新生成快照文件，返回写入的 JSON 文本长度。 */
+export async function writeSnapshot(databasePath = DATABASE, target = SNAPSHOT) {
+  const json = JSON.stringify(buildSnapshot(databasePath));
+  await writeFile(target, json);
+  return json.length;
+}
+
+/** 数据库变了就重新生成；失败只告警，不阻塞构建或开发。 */
+export async function refreshSnapshot(reason) {
+  try {
+    const bytes = await writeSnapshot();
+    console.log(`[store-data] 快照已更新（${reason}）：${(bytes / 1024).toFixed(1)} KB`);
+  } catch (error) {
+    console.warn(`[store-data] 快照生成失败（${reason}）：${error.message}`);
+  }
+}
+
+// 直接执行时生成一次：node scripts/build-data-snapshot.mjs
+if (process.argv[1] && import.meta.url === new URL(`file://${resolve(process.argv[1])}`).href) {
+  await refreshSnapshot('命令行');
+  // 生成后核对一遍，避免写出解析不了的 JSON
+  JSON.parse(await readFile(SNAPSHOT, 'utf8'));
+}

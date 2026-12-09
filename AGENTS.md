@@ -122,6 +122,16 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 | 门店几何基准：墙线、坐标原点 | 由 `layout.footprint` 推导，不存也不写死 |
 | 商品清单（原产品清单文件） | 已迁到 `products` 表；页面经 `loadProducts()` 读取 |
 
+### 只读快照（首屏优化，不是数据来源）
+
+`data/store-design.snapshot.json` 是**构建期从 sqlite 生成的派生产物**，唯一用途是把首屏读取从"下载 688KB 的 sql.js wasm"降到"下载 13.6KB（gzip 4.7KB）的 JSON"。实测 400kbps 下组件库出卡片从 9.6s 降到 2.4s。
+
+- 生成：`node scripts/build-data-snapshot.mjs`。已接进 `vite.config.js`——开发服务器启动、`vite build`、以及「写入项目数据库」之后都会自动重新生成。文件在 `.gitignore` 里，**不要手改、不要提交**。
+- 使用：`src/data/readData.ts` 的 `listStores` / `loadProducts` / `loadDesign` 在**没有本地草稿时**读快照；一旦存在 `changsha-store:database-draft` 草稿，仍走 sql.js + sqlite，否则看不到未发布的改动。
+- 写入路径（保存草稿、发布、写回数据库）不受影响：`ensureLoadedBytes()` 会先补齐 sqlite 原始字节，`loadSqlJs()` 才懒加载 wasm。
+- 不要给 `sql-wasm.wasm` 加 `preload`：那会让每个页面都无条件下载 688KB，正好抵消这个优化。
+- 改动表结构时必须同步 `scripts/build-data-snapshot.mjs` 的查询，否则快照会缺字段（`designFromSnapshot` 会返回 null 并回退到 sqlite，功能不受影响但优化失效）。
+
 组件语义也进了库：`components` 表的 `base_elevation`、`collision`、`wall_finish` 三列。`fixtureResolver.ts` 把它们挂到 fixture 上，碰撞与高度判断读字段，**不再按 `kind` 字符串在代码里枚举**。新增组件类型只加数据，不用改判断逻辑。
 
 仍留在代码里、**不按数据处理**的两类：

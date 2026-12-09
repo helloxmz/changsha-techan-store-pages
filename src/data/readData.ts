@@ -1,16 +1,39 @@
 import {validateFinishPreset} from './colorScheme';
 
-const sqlite = loadScript(new URL('./vendor/sql-wasm.js', import.meta.url))
-  .then(() => globalThis.initSqlJs({
-  locateFile: () => new URL('./vendor/sql-wasm.wasm', import.meta.url).href,
-  }));
+// sql.js 必须懒加载：wasm 有 688KB，只读页面用快照就够了，
+// 模块一加载就 init 等于无条件把它拖进首屏。
+let sqlitePromise;
+
+function loadSqlJs() {
+  sqlitePromise ??= loadScript(new URL('./vendor/sql-wasm.js', import.meta.url))
+    .then(() => globalThis.initSqlJs({
+      locateFile: () => new URL('./vendor/sql-wasm.wasm', import.meta.url).href,
+    }));
+  return sqlitePromise;
+}
 
 let loadedBytes;
+
+// 只读快照：与 sql.js 并行请求，谁先到都能用。
+// 快照是 SQLite 的派生产物（见 scripts/build-data-snapshot.mjs），
+// 没有本地草稿时用它出首屏，省掉 688KB 的 wasm 下载。
+const snapshotUrl = new URL('../../data/store-design.snapshot.json', import.meta.url);
+let snapshotPromise;
+
+function loadSnapshot() {
+  snapshotPromise ??= fetch(snapshotUrl)
+    .then(response => (response.ok ? response.json() : null))
+    .catch(error => {
+      console.warn('只读快照不可用，回退到 SQLite。', error);
+      return null;
+    });
+  return snapshotPromise;
+}
 
 async function openDatabase() {
   const response = await fetch(new URL('../../data/store-design.sqlite', import.meta.url));
   if (!response.ok) throw new Error('SQLite HTTP ' + response.status);
-  const SQL = await sqlite;
+  const SQL = await loadSqlJs();
   loadedBytes = new Uint8Array(await response.arrayBuffer());
   const database = new SQL.Database(loadedBytes);
   database.run('PRAGMA query_only = ON');
@@ -30,6 +53,8 @@ export function showDataError(error) {
 }
 
 export async function listStores() {
+  const snapshot = await loadSnapshot();
+  if (snapshot) return snapshot.stores.map(store => store.name);
   const database = await openDatabase();
   try {
     return rows(database, 'SELECT name FROM stores ORDER BY name').map(([name]) => name);
@@ -40,6 +65,8 @@ export async function listStores() {
 
 // 商品清单存在 products 表里，不再写在 JS 里。
 export async function loadProducts() {
+  const snapshot = await loadSnapshot();
+  if (snapshot) return snapshot.products;
   const database = await openDatabase();
   return rows(database,
     'SELECT id, name, category, form FROM products ORDER BY position, rowid')
@@ -59,7 +86,37 @@ const parseComponent = ([data, baseElevation, collision, wallFinish]) => ({
 
 import type {ComponentRecord, DesignData, FinishPreset, Product, StoreLayout} from '../types';
 
+/** 用只读快照拼出与 loadDesign 相同的结果；快照缺字段时返回 null。 */
+function designFromSnapshot(snapshot, storeName?: string): DesignData | null {
+  if (!Array.isArray(snapshot?.stores) || !Array.isArray(snapshot?.components)) return null;
+  const storeData = storeName
+    ? (() => {
+      const store = snapshot.stores.find(item => item.name === storeName);
+      if (!store) return undefined;
+      return {...store.layout, fixtures: snapshot.fixtures?.[storeName] ?? []};
+    })()
+    : undefined;
+  return {
+    previewStore: snapshot.stores[0]?.name,
+    componentCatalog: snapshot.components,
+    componentUsage: snapshot.usage ?? {},
+    storeData,
+    finishPresets: (snapshot.presets ?? []).map(validateFinishPreset),
+  };
+}
+
 export async function loadDesign(storeName?: string): Promise<DesignData> {
+  // 没有本地草稿时用快照出首屏：不必等 688KB 的 wasm 和 sqlite。
+  // 有草稿必须以 sql.js 读草稿库，否则会看不到未发布的改动。
+  if (!readDraft()) {
+    const snapshot = await loadSnapshot();
+    const design = snapshot && designFromSnapshot(snapshot, storeName);
+    if (design) return design;
+  }
+  return loadDesignFromSqlite(storeName);
+}
+
+async function loadDesignFromSqlite(storeName?: string): Promise<DesignData> {
   const database = await openDatabase();
   try {
     const previewStore = rows(database, 'SELECT name FROM stores ORDER BY name LIMIT 1')[0]?.[0];
@@ -77,7 +134,7 @@ export async function loadDesign(storeName?: string): Promise<DesignData> {
     };
     const draft = readDraft();
     if (draft?.base === base64(loadedBytes)) {
-      const SQL = await sqlite;
+      const SQL = await loadSqlJs();
       const draftDatabase = new SQL.Database(decode(draft.content));
       try {
         if (!storeName) {
@@ -150,8 +207,16 @@ export function readDraft() {
   }
 }
 
+/** 读取可能走了快照，此时还没拉过 sqlite；写入前必须先补齐原始字节。 */
+async function ensureLoadedBytes() {
+  if (loadedBytes) return;
+  const database = await openDatabase();
+  database.close();
+}
+
 async function updateDraft(update) {
-  const SQL = await sqlite;
+  await ensureLoadedBytes();
+  const SQL = await loadSqlJs();
   const existing = readDraft();
   const base = base64(loadedBytes);
   if (existing && existing.base !== base) {
@@ -218,6 +283,7 @@ export function saveFinishPresetDraft(value) {
 // 仅本地开发服务器可用：把当前草稿写回 data/store-design.sqlite。
 export async function writeDatabaseFile() {
   if (!import.meta.env.DEV) throw new Error('只有本地开发服务器支持写入项目数据库。');
+  await ensureLoadedBytes();
   const draft = readDraft();
   const usable = draft?.base === base64(loadedBytes);
   const bytes = usable ? decode(draft.content) : loadedBytes;
@@ -235,7 +301,7 @@ export function discardDraft() {
 }
 
 async function validateDesign(bytes) {
-  const SQL = await sqlite;
+  const SQL = await loadSqlJs();
   const database = new SQL.Database(bytes);
   try {
     if (rows(database, 'PRAGMA integrity_check')[0]?.[0] !== 'ok'
@@ -253,6 +319,7 @@ async function validateDesign(bytes) {
 }
 
 export async function publishDatabase(token, file) {
+  if (!file) await ensureLoadedBytes();
   const draft = file ? null : readDraft();
   const base = draft?.base ?? base64(loadedBytes);
   const bytes = file ? new Uint8Array(await file.arrayBuffer())
@@ -296,7 +363,7 @@ export function loadScript(url) {
 }
 
 export async function openPreferences() {
-  const SQL = await sqlite;
+  const SQL = await loadSqlJs();
   const storageKey = 'changsha-store:preferences.sqlite';
   const legacyKey = 'changsha-store:model-toolbar:v1';
   let database;
