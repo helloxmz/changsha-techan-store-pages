@@ -12,6 +12,7 @@ import {createElement} from 'react';
 import {createStorage} from './结构/小仓库';
 import {createShopSign} from './结构/招牌';
 import {FixtureView} from './组件/Fixture';
+import {StructureView} from './组件/Structure';
 import {mountModelCanvas} from '../../../src/components/ModelCanvas';
 
 import type {ComponentRecord, Fixture, ModelControls, ModelState, StoreData} from '../../types';
@@ -236,9 +237,18 @@ export function renderStoreModel({
   ];
   for (const wall of walls) block(...(wall as [number, number, number, number]), 0, .32, '#efe5d5');
 
-  // 小仓库与临街招牌各自成组件，几何与配色走 layout.storage / layout.sign
-  const storage = createStorage({THREE, scene, storeData, X, Z, block, mesh, color, fixture});
-  const {storageFront, storageWallHeight} = storage;
+  // 小仓库改为组件构建；墙体只依赖数据，不依赖组件返回值。
+  const storageSpec = storeData.storage ?? {};
+  const storageMetrics = (() => {
+    const box = fixture('storage');
+    return {storageFront: box ? box.y + box.d : 0, storageWallHeight: storageSpec.wallHeight ?? 2.40};
+  })();
+  const {storageFront, storageWallHeight} = storageMetrics;
+  const storageLayer = new THREE.Group();
+  storageLayer.name = 'structure:storage';
+  scene.add(storageLayer);
+  const buildStorage = (parent: any) =>
+    createStorage({THREE, scene: parent, storeData, X, Z, block, mesh, color, fixture});
   const shopSign = createShopSign({THREE, scene, storeData, X, Z, block, mesh});
   const {signArt, signTexture, signPixelsPerMeter, titleStart} = shopSign;
 
@@ -2390,11 +2400,14 @@ export function renderStoreModel({
   mountModelCanvas({
     renderer, scene, camera, host, dpr: fullPixelRatio,
     renderFrame: renderModelFrame,
-    children: componentFixtures.map(f =>
-      createElement(FixtureView, {
-        key: f.id, data: f, build: buildFixtureGroup, layer: fixtureLayer,
-        subscribe: controls.actions.subscribeFixture,
-      })),
+    children: [
+      createElement(StructureView, {key: 'storage', build: buildStorage, layer: storageLayer, name: 'storage'}),
+      ...componentFixtures.map(f =>
+        createElement(FixtureView, {
+          key: f.id, data: f, build: buildFixtureGroup, layer: fixtureLayer,
+          subscribe: controls.actions.subscribeFixture,
+        })),
+    ],
     redraw(advance) {
       if (disposed) return;
       advanceModelFrame = advance;

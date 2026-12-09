@@ -140,7 +140,10 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - **组件化阶段 1、2 已完成**：`mountModelCanvas` 支持 `children`；`src/render/门店/组件/Fixture.tsx` 的 `FixtureView` 接管**除岛台外的全部 22 个柜体**，门头/小仓库（无 componentId）与岛台仍走命令式路径。截图哈希与迁移前逐像素一致。
 - **组件化柜体挂载后必做三件事**（少一件都会静默出错）：`applyFinishPalette()`（否则不着色，看起来像整体色偏）、`applyShadowFlags()`（否则不投影）、`publishFixtures(false)`（否则不进构件列表）。
 - 柜体挂在 `fixtureLayer`（场景中「原先画柜体」的位置）而不是直接挂 scene，保持透明材质的混合次序。
-- **阶段 3（招牌/小仓库/墙体组件化）评估后不做**：它们的返回值被命令式构建同步依赖（`storageFront` 供左墙分段、`signArt` 供抽屉画 logo），且各只有一个实例、无状态、外观已由 `layout` 数据驱动，组件化收益为零。
+- **结构组件化用 `<StructureView>`**（`src/render/门店/组件/Structure.tsx`）：`build(parent)` 里仍调现有工厂（把 `scene` 参数换成层级 Group 即可），组件只管构建时机与挂载。
+- **小仓库已组件化**：墙体需要的 `storageFront / storageWallHeight` 改为直接从 `fixture('storage')` 与 `layout.storage` 计算，不再依赖组件返回值。
+- **招牌尚未组件化**：它的 `signArt` 供抽屉读字体、品牌 logo 在图片 `onload` 后画到招牌画布上；组件化后存在竞态（`signParts` 可能还是 null，logo 静默不画，实测差 2937 像素）。修法是抽出 `paintLogo()` 并在招牌构建后按 `brandLogo.complete` 补跑。
+- **墙体/天花板/岛台尚未组件化**：无外部依赖，可直接套 `<StructureView>`。
 - **阶段 4a 已完成**：保留中央 raycast 拾取（已验证稳定），场景提供 `controls.actions.subscribeFixture(id, {onHover, onSelect})`，`FixtureView` 订阅后持有自己的局部状态。要给某个柜体加独立交互，只需改 `FixtureView`，不必碰中央状态机。实测派发与退订都正确。
 - **阶段 4b（拖动状态机迁进组件）评估后不做**：`dragFixture` 依赖 `fixtureSnapshot()`、多选整组、落点/参考线指示器、网格模式与画布 `setPointerCapture`，是全局状态；塞进单柜组件只会更难推理。R3F 的 `onPointerDown` 也不派发给命令式挂进 `fixtureLayer` 的对象，改用 `<primitive>` 会破坏渲染顺序。**拖动逻辑留在场景层，组件的 React 边界止于「构建 + 挂载 + 交互订阅」。**
 - 至此组件化迁移收尾：柜体全部组件化（阶段 1、2）、单柜交互入口（4a）已交付；阶段 3、4b 有明确的不做理由。
