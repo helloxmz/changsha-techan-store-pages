@@ -94,7 +94,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 多门店：门店名一律取 `state.storeName`（来自 URL 路径），页面标题随之更新；新增门店只需在 `门店/` 下建目录并登记 `stores` 表。
 - 保存：写入 SQLite 草稿的 `fixtures`，并重建该门店的 `component_usage`；发布仍在首页完成。
 - 落盘：草稿只在浏览器 `localStorage`（键 `changsha-store:database-draft`），**不会自动改项目里的 sqlite**。本地开发可用编辑器里的「写入项目数据库」，经 Vite 中间件 `POST /__write-database` 写回 `数据/门店设计.sqlite`（仅 `apply: 'serve'`，校验 SQLite 魔数与最小体积）；生产构建没有这条通道。写回前会先固化当前布局，避免把旧草稿写进文件。
-- 验收：`npm run build` 加 `./测试/回归/运行.sh`（七套交互断言，见 `测试/回归/README.md`）。改动选中、拖动或碰撞代码后必须全套重跑——这类重构曾三次误删依赖函数（`setSelectionTint`、`alignToGuides`、`lastBlocker`），导致选中与拖动整体失效，而构建始终通过。
+- 验收：`npm run build` 加 `./测试/回归/运行.sh`（八套断言：交互七套 + 页面冒烟，见 `测试/回归/README.md`）。改动选中、拖动或碰撞代码后必须全套重跑——这类重构曾三次误删依赖函数（`setSelectionTint`、`alignToGuides`、`lastBlocker`），导致选中与拖动整体失效，而构建始终通过。
 
 ## src 目录约定
 
@@ -102,15 +102,19 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 ```
 src/
-  pages/        Home · ModelPage · PlanPage · Catalog（每个 Vite 入口一个页面）
-  components/   ModelCanvas（R3F 画布）；editor/ 放编辑器面板
+  pages/        Home · ModelPage · PlanPage · Catalog（每个 Vite 入口一个页面，只做布局与状态绑定）
+  components/   ModelCanvas（R3F 画布）
+    editor/     编辑器面板：LayoutEditor · FinishPresetEditor · SpatialAnchors
+    catalog/    组件库卡片与详情：Card · InlinePreview · ComponentDetail
+    home/       首页门店卡：StorePreview
   state/        modelControls（模型页状态容器，页面与场景通过它交换状态）
   styles/       每个页面或组件模块一份 CSS，由对应模块 import
-  lib/          dev-guard 之类的横切小工具
+  lib/          跨模块工具：dev-guard、thumbnails（缩略图队列与缓存）
 ```
 
 - 新增页面放 `pages/`，新增面板或画布组件放 `components/`（编辑器相关进 `components/editor/`），状态容器放 `state/`，样式放 `styles/`。不要在 `src/` 根目录再加业务文件。
-- 单文件职责：页面只做布局与状态绑定；交互逻辑放组件；状态与动作放 `state/`。`ModelPage.jsx` 曾把状态容器、三个面板和页面写在同一个 500 行文件里，已按此拆分。
+- 单文件职责：页面只做布局与状态绑定；交互逻辑放组件；状态与动作放 `state/`。`ModelPage.jsx` 曾把状态容器、三个面板和页面写在同一个 500 行文件里，`Catalog.jsx` 曾同时装着缩略图引擎和三个组件，均已按此拆分。
+- 改目录或改样式后必须跑第 8 套「页面冒烟」：模型页回归全过也可能别的页面已经白屏或缩略图不生成。
 - 跨目录引用注意相对深度：`pages/**` 与 `components/**` 引用 `数据/`、`组件库/` 都是 `../../`，`components/editor/**` 是 `../../../`。
 
 ## React 与 React Three Fiber 开发参考

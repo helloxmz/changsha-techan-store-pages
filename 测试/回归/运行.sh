@@ -44,7 +44,7 @@ for _ in $(seq 1 40); do
 done
 
 FAILED=0
-for suite in 01-拖动与吸附 02-碰撞与撤销 03-体验层 04-高度与对齐 05-多选 06-安全与分布 07-角度与复用; do
+for suite in 01-拖动与吸附 02-碰撞与撤销 03-体验层 04-高度与对齐 05-多选 06-安全与分布 07-角度与复用 08-页面冒烟; do
   echo ""
   echo "───── $suite"
   CDP_PORT=$CDP_PORT BASE_URL=$BASE_URL STORE=$STORE node 测试/回归/abrir.mjs > /dev/null || true

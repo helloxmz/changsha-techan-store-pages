@@ -1,13 +1,9 @@
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {listStores, readDraft, discardDraft, publishDatabase} from '../../数据/读取数据.js';
+import {StorePreview} from '../components/home/StorePreview.jsx';
 import '../styles/home.css';
 import '../lib/dev-guard.js';
-
-function StorePreview({name, directory}) {
-  return <iframe className="store-preview" loading="lazy"
-    title={name + ' 3D 预览，可拖动旋转'} src={directory + '模型.html?store-preview'} />;
-}
 
 function Home() {
   const [stores, setStores] = useState([]);
