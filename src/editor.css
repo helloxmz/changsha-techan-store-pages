@@ -1,0 +1,74 @@
+/* 布局编辑器（右侧工作台、字段、Toast）样式。
+   与编辑器逻辑同源：只从 ModelPage.jsx 引入，入口 HTML 不再承载这些规则。 */
+/* 布局编辑：右侧工作台面板 */
+.workspace{display:flex;flex-direction:column;flex:1;min-height:0}
+.workspace--editing{display:grid;grid-template-columns:minmax(0,1fr) clamp(276px,25vw,352px);gap:10px;align-items:stretch}
+.workspace--editing #viewport{height:clamp(440px,72svh,780px);min-height:0}
+.workspace--editing .editor{max-height:clamp(440px,72svh,780px)}
+.editor{display:flex;flex-direction:column;gap:11px;max-height:calc(100svh - 44px);padding:13px 13px 22px;overflow:auto;background:#f7f8f1;border:1px solid #c6d0c1;border-radius:10px}
+.editor h2,.editor h3{margin:0;font-size:14px;letter-spacing:.01em}
+.editor h2{font-size:15px}
+.editor-head p,.editor-panel>p{margin:5px 0 0;font-size:12px;line-height:1.5;color:#5c6f63}
+.editor-bar{display:flex;flex-wrap:wrap;gap:6px}
+.editor-bar button,.editor-exit{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:3px 10px;font:inherit;font-size:12px;border-radius:6px;border:1px solid #9aa99d;background:#fbfcf7;color:#223f33;text-decoration:none;cursor:pointer}
+.editor-bar button:hover,.editor-exit:hover{background:#e7eee3}
+.editor-bar button:disabled{opacity:.55;cursor:default}
+.editor-bar button:focus-visible,.editor-exit:focus-visible,.editor-panel button:focus-visible{outline:2px solid #254b3c;outline-offset:2px}
+.editor-status{min-height:1.2em;font-size:12px;color:#5c6f63}
+.editor-status:empty{display:none}
+.editor-panel{display:grid;gap:7px;padding-top:10px;border-top:1px solid #d3dbcf}
+.editor-count{font:600 11px/1 ui-monospace,monospace;padding:2px 6px;border-radius:99px;background:#e2e9dd;color:#3d5a4a;vertical-align:1px}
+.editor-name{margin:0;font-weight:600;font-size:13px}
+.editor-meta{display:grid;gap:4px;margin:0}
+.editor-meta div{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.editor-meta dt{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:#71857a}
+.editor-meta dd{margin:0;font:13px/1.4 ui-monospace,SFMono-Regular,monospace;font-variant-numeric:tabular-nums}
+.editor-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.editor-buttons button{flex:1 1 44%;min-height:32px;font:inherit;font-size:12px;padding:3px 8px;border:1px solid #9aa99d;border-radius:6px;background:#fbfcf7;color:#223f33;cursor:pointer}
+.editor-buttons button:hover{background:#e7eee3}
+.editor-danger{border-color:#c08a6d;color:#8c3b17}
+.editor-danger:hover{background:#f6e6dd}
+.fixture-list,.catalog-list{display:grid;gap:3px;margin:0;padding:0;list-style:none}
+.fixture-list button{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%;min-height:30px;padding:4px 8px;font:inherit;font-size:12px;text-align:left;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+.fixture-list button:hover{background:#e9efe4}
+.fixture-list button[aria-pressed=true]{background:#254b3c;border-color:#254b3c;color:#f7f8f1}
+.catalog-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px;padding:3px 2px;font-size:12px;border-bottom:1px dashed #dfe5da}
+.catalog-list li:last-child{border-bottom:0}
+.catalog-list li[draggable=true]{cursor:grab}
+.catalog-list li[draggable=true]:active{cursor:grabbing}
+.catalog-list button{min-height:26px;padding:1px 9px;font:inherit;font-size:11px;border:1px solid #9aa99d;border-radius:6px;background:#fbfcf7;color:#223f33;cursor:pointer}
+.catalog-list button:hover{background:#e7eee3}
+.editor-size{font:11px/1.4 ui-monospace,SFMono-Regular,monospace;color:#6b7d72;font-variant-numeric:tabular-nums}
+.fixture-list button[aria-pressed=true] .editor-size{color:#cfe0d5}
+.editor-fields{display:grid;grid-template-columns:1fr 1fr;gap:7px 9px}
+.editor-fields label{display:grid;gap:3px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#71857a}
+.editor-fields label:nth-child(3){grid-column:1 / -1}
+.editor-input{display:flex;align-items:center;gap:4px;min-width:0}
+.editor-input input{flex:1 1 auto;min-width:0;width:auto}
+.editor-fields input,.editor-fields select{width:100%;min-height:28px;padding:2px 7px;font:13px/1.4 ui-monospace,SFMono-Regular,monospace;color:#223f33;background:#fbfcf7;border:1px solid #9aa99d;border-radius:6px}
+.editor-fields input:focus-visible,.editor-fields select:focus-visible{outline:2px solid #254b3c;outline-offset:1px}
+.editor-fields .unit{font:11px/1 ui-monospace,monospace;color:#6b7d72}
+.editor-help{border-top:1px solid #d3dbcf;padding-top:8px;font-size:12px;color:#5c6f63}
+.editor-help summary{cursor:pointer;font-weight:600;color:#2c4a3c}
+.editor-help ul{margin:7px 0 0;padding-inline-start:16px;display:grid;gap:4px;line-height:1.5}
+.editor-help kbd{font:11px/1 ui-monospace,monospace;padding:2px 5px;border:1px solid #b7c3b6;border-radius:4px;background:#eef2e8;color:#2c4a3c}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:20;padding:9px 16px;border-radius:999px;background:#1d3d31;color:#f7f8f1;font-size:13px;box-shadow:0 8px 24px rgba(23,60,49,.28);pointer-events:none;animation:toast-in .18s ease-out}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion: reduce){.toast{animation:none}}
+@media(max-width:900px){
+  .workspace--editing{grid-template-columns:1fr}
+  .workspace--editing #viewport{height:420px}
+  .workspace--editing .editor{max-height:min(70svh,520px)}
+}
+.editor-align{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:center}
+.editor-align-label{grid-column:1 / -1;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:#71857a}
+.editor-align button{min-height:26px;padding:2px 6px;font:inherit;font-size:11px;border:1px solid #9aa99d;border-radius:6px;background:#fbfcf7;color:#223f33;cursor:pointer}
+.editor-align button:hover{background:#e7eee3}
+.editor-align button:focus-visible{outline:2px solid #254b3c;outline-offset:1px}
+.editor-note{margin:0;font-size:12px;color:#4b6156}
+.measure{position:absolute;transform:translate(-50%,-50%);padding:2px 7px;border-radius:999px;font:11px/1.5 ui-monospace,SFMono-Regular,monospace;background:#1d3d31;color:#f7f8f1;pointer-events:none;white-space:nowrap;opacity:.92}
+.measure--equal{background:#0f766e;color:#fff;font-weight:600}
+.measure--narrow{background:#8a5d34;color:#fff}
+.editor-file{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:3px 10px;font-size:12px;border:1px solid #9aa99d;border-radius:6px;background:#fbfcf7;color:#223f33;cursor:pointer}
+.editor-file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.editor-file:focus-within{outline:2px solid #254b3c;outline-offset:2px}

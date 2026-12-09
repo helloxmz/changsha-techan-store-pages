@@ -1,4 +1,5 @@
 import {finishRoles, finishFields} from '../../../数据/配色方案.js';
+import {saveFixturesDraft} from '../../../数据/读取数据.js';
 import {createFixtureResolver} from '../../../组件库/解析组件.js';
 import {createCatalogDrawer} from '../../../组件库/绘制柜体.js';
 import {createMachineDrawer} from '../../../组件库/绘制设备.js';
@@ -11,7 +12,14 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   const resolveFixture = createFixtureResolver(componentCatalog);
   const componentById = new Map(componentCatalog.map(component => [component.id, component]));
   const {fixture, fixtureOutline, islandTierOutline} = createLayoutGeometry(storeData);
-  storeData.fixtures = storeData.fixtures.map(item => resolveFixture(item, storeData.scale));
+  storeData.fixtures = storeData.fixtures.map(item => {
+    const resolved = resolveFixture(item, storeData.scale);
+    // 记住原始字段：保存时只写回真正存在或被编辑的键，避免把组件标准规格固化进明细。
+    Object.defineProperty(resolved, 'rawKeys', {
+      value: new Set(Object.keys(item)), enumerable: false, configurable: true,
+    });
+    return resolved;
+  });
   const host = document.querySelector('#viewport');
   const previewParams = new URLSearchParams(location.search);
   const previewComponent = previewParams.get('component-preview');
@@ -457,7 +465,82 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     lowerHeight, lowerDoors, block, cabinetFinishRoles, signArt, previewComponent,
     setCoolerLogo(callback) { drawCoolerLogo = callback; },
   });
-  drawCatalogFixtures(previewComponent ? (catalogPreviewFixture ? [catalogPreviewFixture] : []) : storeData.fixtures);
+  // 选中时在地面画一块脚印，斜视下比细线框更醒目。
+  const markerGeometry = new THREE.PlaneGeometry(1, 1);
+  const markerFill = new THREE.MeshBasicMaterial({
+    color: '#c8551f', transparent: true, opacity: .16, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const markerEdges = new THREE.EdgesGeometry(markerGeometry);
+  const markerLine = new THREE.LineBasicMaterial({color: '#c8551f', depthTest: false, transparent: true});
+  const markerByFixture = new Map();
+
+  function createFixtureMarker(f) {
+    const marker = new THREE.Group();
+    const width = f.w / storeData.scale.x;
+    const depth = f.d / storeData.scale.y;
+    for (const item of [new THREE.Mesh(markerGeometry, markerFill), new THREE.LineSegments(markerEdges, markerLine)]) {
+      item.rotation.x = -Math.PI / 2;
+      item.scale.set(width, depth, 1);
+      item.position.y = .09;
+      item.renderOrder = 5;
+      item.userData.noPick = true;
+      marker.add(item);
+    }
+    marker.visible = false;
+    return marker;
+  }
+
+  // 每个组件库构件包进独立 Group：锚点取平面中心，拖动与旋转只改这一个变换。
+  const fixtureGroups = new Map();
+  const meshToFixture = new Map();
+  const materialOwners = new Map();
+  const fixtureCenter = f => new THREE.Vector3(X(f.x + f.w / 2), 0, Z(f.y + f.d / 2));
+
+  function wrapFixture(f) {
+    const entries = catalogMeshes.get(f);
+    if (!entries?.length) return undefined;
+    const center = fixtureCenter(f);
+    const group = new THREE.Group();
+    group.name = 'fixture:' + f.id;
+    group.position.copy(center);
+    group.rotation.y = THREE.MathUtils.degToRad(Number(f.rot) || 0);
+    scene.add(group);
+    for (const {mesh: item} of entries) {
+      if (item.parent === upper) item.userData.upperLayer = true;
+      // attach 而不是 add：设备类构件画在自己的子 Group 里（局部坐标），
+      // 直接 sub(center) 会把它们挪到错误位置。attach 会保留世界变换。
+      group.attach(item);
+      meshToFixture.set(item, f);
+      const material = item.material;
+      if (material?.isMeshStandardMaterial) {
+        const owners = materialOwners.get(material) ?? new Set();
+        owners.add(f);
+        materialOwners.set(material, owners);
+        if (!item.userData.highlight) {
+          item.userData.highlight = {
+            material, emissive: material.emissive?.clone(), intensity: material.emissiveIntensity,
+          };
+        }
+      }
+    }
+    fixtureGroups.set(f, group);
+    if (!previewComponent) {
+      const marker = createFixtureMarker(f);
+      group.add(marker);
+      markerByFixture.set(f, marker);
+    }
+    return group;
+  }
+
+  function drawFixturesIndividually(fixtures) {
+    for (const f of fixtures) {
+      // 岛台由门店专属结构绘制，不进入可拖动集合。
+      if (f.kind === 'tiered-island') continue;
+      drawCatalogFixtures([f]);
+      wrapFixture(f);
+    }
+  }
+  drawFixturesIndividually(previewComponent ? (catalogPreviewFixture ? [catalogPreviewFixture] : []) : storeData.fixtures);
   badge('小仓库',281.053,-282,2.54);
   const {roomHeight} = storeData;
   const ceiling = new THREE.Group();
@@ -726,6 +809,8 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
       }
       badge('08',ring.x+ring.w/2,ring.y+ring.d/2,base+.17);
     });
+    // 岛台同样是组件库构件：包成独立 Group，可以被选中、拖动、旋转。
+    if (!previewComponent) wrapFixture(ring);
   }
 
   for (const item of storeData.points) {
@@ -771,6 +856,9 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   let renderedPixelRatio = 0;
   let pendingFrame = 0;
   let drag;
+  let dragFixture;
+  let hoverAt = 0;
+  let tipTimer = 0;
   let wheelIdleTimer = 0;
   function requestDraw() {
     invalidateAnchorsIfMoved();
@@ -867,7 +955,14 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   function setLayer(id, visible) {
     const group = groups[id];
     group.visible = visible;
-    if (group === upper) upperLabels.visible = visible;
+    if (group === upper) {
+      upperLabels.visible = visible;
+      // 上柜网格已挂到各自构件的 Group 下，跟着图层一起显隐。
+      for (const [fixtureItem, fixtureGroup] of fixtureGroups) {
+        if (fixtureItem.removed) continue;
+        fixtureGroup.traverse(item => { if (item.userData.upperLayer) item.visible = visible; });
+      }
+    }
     if (group === trackLights) group.traverse(item => { if (item.isLight) item.visible = visible; });
   }
   const toggles = {...controls.getSnapshot().toggles};
@@ -885,14 +980,1305 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     draw();
     saveSettings();
   };
+  // ── 编辑模式：拖动、旋转、增删组件库构件 ─────────────────────────────
+  const footprint = storeData.footprint ?? [];
+  // 平面坐标不是毫米：1 单位 ≈ 3.93 mm（x）/ 3.73 mm（y），统一按 storeData.scale 换算。
+  const toMetersX = units => units / storeData.scale.x;
+  const toMetersY = units => units / storeData.scale.y;
+  const mmToUnitsX = mm => mm / 1000 * storeData.scale.x;
+  const mmToUnitsY = mm => mm / 1000 * storeData.scale.y;
+  const edit = {active: false, selected: null, labelsVisible: true};
+  const SNAP = 50; // 历史常量（平面单位），保留用于旧的空位搜索
+  const SNAP_X = mmToUnitsX(10);      // 松手吸附 10 mm
+  const SNAP_Y = mmToUnitsY(10);
+  const NUDGE_X = mmToUnitsX(50);     // 方向键 50 mm
+  const NUDGE_Y = mmToUnitsY(50);
+  const NUDGE_FINE_X = mmToUnitsX(10);
+  const NUDGE_FINE_Y = mmToUnitsY(10);
+  const editorRay = new THREE.Raycaster();
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const groundHit = new THREE.Vector3();
+  const selectionBox = new THREE.Box3();
+  const selectionHelper = new THREE.Box3Helper(selectionBox, new THREE.Color('#c8551f'));
+  selectionHelper.visible = false;
+  selectionHelper.material.depthTest = false;
+  selectionHelper.renderOrder = 6;
+  scene.add(selectionHelper);
+
+  const toWorld = (cx, cy) => new THREE.Vector3((cx - 574) / storeData.scale.x, 0, (cy - 749) / storeData.scale.y);
+  const toPlanX = x => x * storeData.scale.x + 574;
+  const toPlanY = z => z * storeData.scale.y + 749;
+
+  function insideFootprint(cx, cy) {
+    let inside = false;
+    for (let i = 0, j = footprint.length - 1; i < footprint.length; j = i++) {
+      const [xi, yi] = footprint[i];
+      const [xj, yj] = footprint[j];
+      if ((yi > cy) !== (yj > cy) && cx < (xj - xi) * (cy - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  // 旋转 90° 的整数倍时平面包围盒的长宽互换。
+  function rotatedHalf(f) {
+    // 任意角度的轴对齐包围盒，90° 的整数倍只是它的特例。
+    const rad = THREE.MathUtils.degToRad(Number(f.rot) || 0);
+    const cos = Math.abs(Math.cos(rad));
+    const sin = Math.abs(Math.sin(rad));
+    return {x: (f.w * cos + f.d * sin) / 2, y: (f.w * sin + f.d * cos) / 2};
+  }
+
+  // 中心与四个收缩后的角点都要落在店内，允许柜体贴墙，但不允许整件穿出。
+  function fixtureReachable(cx, cy, f) {
+    if (!footprint.length) return true;
+    const half = rotatedHalf(f);
+    const hx = Math.max(half.x - mmToUnitsX(40), 0);
+    const hy = Math.max(half.y - mmToUnitsY(40), 0);
+    return [[0, 0], [-hx, -hy], [hx, -hy], [-hx, hy], [hx, hy]]
+      .every(([dx, dy]) => insideFootprint(cx + dx, cy + dy));
+  }
+
+  // 拖到墙边时贴着墙滑动，而不是整件拒绝：先把中心夹回店内包围盒，再处理 L 形缺口。
+  function clampCenter(f, cx, cy) {
+    if (!footprint.length) return {x: cx, y: cy};
+    const half = rotatedHalf(f);
+    const xs = footprint.map(([x]) => x);
+    const ys = footprint.map(([, y]) => y);
+    let x = THREE.MathUtils.clamp(cx, Math.min(...xs) + half.x, Math.max(...xs) - half.x);
+    let y = THREE.MathUtils.clamp(cy, Math.min(...ys) + half.y, Math.max(...ys) - half.y);
+    if (y + half.y > 1779 && x - half.x < 196) x = 196 + half.x;
+    return {x, y};
+  }
+
+
+  // 真实高度参与碰撞：每种构件给出底标高，只有垂直区间真正重叠才算撞。
+  // 上柜（05A/06A）从 0.70 m 起、真空机坐在机架上、接油槽挂在腊肉架内。
+  const BASE_ELEVATION = {upper: .70, vacuum: .84, 'drip-tray': .23};
+  // 接油槽是挂在腊肉架里的配件；长沙主题墙是贴墙饰面，两者都不参与碰撞。
+  const ACCESSORY_KINDS = new Set(['drip-tray']);
+  const WALL_FINISH_KINDS = new Set(['changsha-wall']);
+  const VERTICAL_TOLERANCE = .02; // m，接触不算重叠
+  const OVERLAP_TOLERANCE = mmToUnitsX(30); // 30 mm：墙面饰面厚度与施工容差
+
+  function verticalRange(f) {
+    const base = BASE_ELEVATION[f.kind] ?? 0;
+    const height = Number(f.height) > 0 ? Number(f.height) : 2.15;
+    return {min: base, max: base + height};
+  }
+
+  function planBox(f, cx, cy) {
+    const half = rotatedHalf(f);
+    return {minX: cx - half.x, maxX: cx + half.x, minY: cy - half.y, maxY: cy + half.y};
+  }
+
+  // 返回挡路的构件；没有则 null。平面相交 + 垂直区间相交才算重叠。
+  function findBlocker(f, cx, cy, ignore) {
+    if (ACCESSORY_KINDS.has(f.kind) || WALL_FINISH_KINDS.has(f.kind)) return null;
+    const a = planBox(f, cx, cy);
+    const rangeA = verticalRange(f);
+    for (const other of storeData.fixtures) {
+      if (other === f || other.removed) continue;
+      if (ignore?.has(other)) continue;
+      if (ACCESSORY_KINDS.has(other.kind) || WALL_FINISH_KINDS.has(other.kind)) continue;
+      const rangeB = verticalRange(other);
+      const overlapHeight = Math.min(rangeA.max, rangeB.max) - Math.max(rangeA.min, rangeB.min);
+      if (overlapHeight <= VERTICAL_TOLERANCE) continue;
+      const b = planBox(other, other.x + other.w / 2, other.y + other.d / 2);
+      const overlapX = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+      const overlapZ = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
+      if (overlapX > OVERLAP_TOLERANCE && overlapZ > OVERLAP_TOLERANCE) return other;
+    }
+    return null;
+  }
+
+
+  // 从 from 到 to 沿直线二分，找最远的可放置点：撞到柜子或墙就贴住停下。
+  function isFreeCenter(f, x, y, ignore) {
+    return fixtureReachable(x, y, f) && !findBlocker(f, x, y, ignore);
+  }
+
+  function slideUntilContact(f, from, to) {
+    const free = (x, y) => isFreeCenter(f, x, y);
+    if (free(to.x, to.y)) return {x: to.x, y: to.y};
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 14; i++) {
+      const t = (lo + hi) / 2;
+      const x = from.x + (to.x - from.x) * t;
+      const y = from.y + (to.y - from.y) * t;
+      if (free(x, y)) lo = t;
+      else hi = t;
+    }
+    return {x: from.x + (to.x - from.x) * lo, y: from.y + (to.y - from.y) * lo};
+  }
+
+  function summarize(f) {
+    const center = {x: f.x + f.w / 2, y: f.y + f.d / 2};
+    return {
+      id: f.id, name: f.name, componentId: f.componentId ?? '', kind: f.kind ?? '',
+      x: f.x, y: f.y, w: f.w, d: f.d, rot: Number(f.rot) || 0,
+      // 以下为米：占位尺寸，以及距左墙（x=90）、入口侧墙（y=1982）的距离。
+      width: toMetersX(f.w), depth: toMetersY(f.d),
+      left: toMetersX(center.x - 90), front: toMetersY(1982 - center.y),
+    };
+  }
+
+  // 拖动时量四边到最近邻件（含墙）的净距，投影成屏幕标签。
+  const AISLE_HINT = .9;   // m，通道建议宽度
+  const EQUAL_TOLERANCE = .02; // m，左右净距相差 2 cm 内视为等距
+
+  function measureNeighbors(f, cx, cy) {
+    const box = planBox(f, cx, cy);
+    const result = {left: null, right: null, back: null, front: null};
+    const consider = (side, gap, name) => {
+      if (gap < 0) return;
+      if (!result[side] || gap < result[side].gap) result[side] = {gap, name};
+    };
+    for (const other of storeData.fixtures) {
+      if (other === f || other.removed || !fixtureGroups.has(other)) continue;
+      if (ACCESSORY_KINDS.has(other.kind) || WALL_FINISH_KINDS.has(other.kind)) continue;
+      const b = planBox(other, other.x + other.w / 2, other.y + other.d / 2);
+      const sameRow = b.maxY > box.minY && b.minY < box.maxY;
+      const sameColumn = b.maxX > box.minX && b.minX < box.maxX;
+      if (sameRow) {
+        if (b.maxX <= box.minX) consider('left', (box.minX - b.maxX) / storeData.scale.x, other.name ?? other.id);
+        if (b.minX >= box.maxX) consider('right', (b.minX - box.maxX) / storeData.scale.x, other.name ?? other.id);
+      }
+      if (sameColumn) {
+        if (b.maxY <= box.minY) consider('back', (box.minY - b.maxY) / storeData.scale.y, other.name ?? other.id);
+        if (b.minY >= box.maxY) consider('front', (b.minY - box.maxY) / storeData.scale.y, other.name ?? other.id);
+      }
+    }
+    // 四面墙
+    consider('left', (box.minX - 90) / storeData.scale.x, '左墙');
+    consider('right', (1058 - box.maxX) / storeData.scale.x, '右墙');
+    consider('back', (box.minY + 484) / storeData.scale.y, '后墙');
+    consider('front', (1982 - box.maxY) / storeData.scale.y, '前墙');
+    return result;
+  }
+
+  const planToScreen = (planX, planY, height = .45) => {
+    const rect = surface.getBoundingClientRect();
+    const point = new THREE.Vector3(
+      (planX - 574) / storeData.scale.x,
+      height,
+      (planY - 749) / storeData.scale.y,
+    ).project(camera);
+    return {
+      x: (point.x + 1) / 2 * rect.width,
+      y: (1 - point.y) / 2 * rect.height,
+    };
+  };
+
+  function buildMeasureLabels(f) {
+    const cx = f.x + f.w / 2;
+    const cy = f.y + f.d / 2;
+    const half = rotatedHalf(f);
+    const neighbors = measureNeighbors(f, cx, cy);
+    const labels = [];
+    const pairs = [['left', 'right'], ['back', 'front']];
+    for (const [first, second] of pairs) {
+      const a = neighbors[first];
+      const b = neighbors[second];
+      const equal = a && b && Math.abs(a.gap - b.gap) <= EQUAL_TOLERANCE && a.gap > .005;
+      // 同一轴只显示较窄的一侧，避免标签叠在一起；两侧等距时两个都显示并高亮。
+      const shown = equal ? [[first, a], [second, b]]
+        : [[first, a], [second, b]].filter(([, item]) => item)
+          .sort((x, y) => x[1].gap - y[1].gap).slice(0, 1);
+      for (const [side, item] of shown) {
+        if (!item) continue;
+        const horizontal = side === 'left' || side === 'right';
+        const sign = side === 'left' || side === 'back' ? -1 : 1;
+        const midX = horizontal ? cx + sign * (half.x + item.gap * storeData.scale.x / 2) : cx;
+        const midY = horizontal ? cy : cy + sign * (half.y + item.gap * storeData.scale.y / 2);
+        const screen = planToScreen(midX, midY);
+        const text = item.gap < 1 ? Math.round(item.gap * 1000) + ' mm' : item.gap.toFixed(2) + ' m';
+        labels.push({
+          x: screen.x, y: screen.y, text,
+          tone: equal ? 'equal' : item.gap < AISLE_HINT ? 'narrow' : 'normal',
+          side,
+        });
+      }
+    }
+    return labels;
+  }
+
+  // 选中两件时给出净距（负值表示重叠），面板据此显示。
+  function selectionGap() {
+    const items = [...selection].filter(f => fixtureGroups.has(f) && !f.removed);
+    if (items.length !== 2) return null;
+    const [a, b] = items;
+    const boxA = planBox(a, a.x + a.w / 2, a.y + a.d / 2);
+    const boxB = planBox(b, b.x + b.w / 2, b.y + b.d / 2);
+    const gapX = Math.max(boxB.minX - boxA.maxX, boxA.minX - boxB.maxX);
+    const gapY = Math.max(boxB.minY - boxA.maxY, boxA.minY - boxB.maxY);
+    // 上下叠放（垂直区间不相交）时平面负值没有意义，单独标记。
+    const rangeA = verticalRange(a);
+    const rangeB = verticalRange(b);
+    const stacked = Math.min(rangeA.max, rangeB.max) - Math.max(rangeA.min, rangeB.min) <= VERTICAL_TOLERANCE;
+    return {x: toMetersX(gapX), y: toMetersY(gapY), stacked};
+  }
+
+  // 只有组件库构件可编辑；门头、小仓库、岛台属于门店专属结构。
+  function publishFixtures(markDirty = true) {
+    const patch = {
+      fixtures: storeData.fixtures.filter(f => !f.removed && fixtureGroups.has(f)).map(summarize),
+      selectionGap: selectionGap(),
+    };
+    if (markDirty) patch.layoutDirty = true;
+    else patch.layoutDirty = false;
+    controls.update(patch);
+  }
+
+  // 撤销/重做：只记录摆放状态，网格对象不重建，恢复时改回变换与显隐即可。
+  const history = [];
+  const future = [];
+  function fixtureSnapshot() {
+    return storeData.fixtures.map(f => ({
+      id: f.id, x: f.x, y: f.y, rot: Number(f.rot) || 0, removed: Boolean(f.removed),
+    }));
+  }
+  function syncHistoryState() {
+    controls.update({canUndo: history.length > 0, canRedo: future.length > 0});
+  }
+  function pushHistory(snapshot) {
+    history.push(snapshot ?? fixtureSnapshot());
+    if (history.length > 60) history.shift();
+    future.length = 0;
+    syncHistoryState();
+  }
+  function restoreSnapshot(snapshot) {
+    const saved = new Map(snapshot.map(item => [item.id, item]));
+    for (const f of storeData.fixtures) {
+      const group = fixtureGroups.get(f);
+      const item = saved.get(f.id);
+      if (!item) {
+        // 快照里没有 = 这次新增的构件，撤销时收起
+        f.removed = true;
+        if (group) group.visible = false;
+        continue;
+      }
+      f.x = item.x;
+      f.y = item.y;
+      f.rot = item.rot;
+      f.removed = item.removed;
+      if (!group) continue;
+      group.position.copy(toWorld(f.x + f.w / 2, f.y + f.d / 2));
+      group.rotation.y = THREE.MathUtils.degToRad(f.rot);
+      group.visible = !f.removed;
+    }
+    for (const item of [...selection]) if (item.removed) selection.delete(item);
+    if (!selection.has(edit.selected)) edit.selected = selection.size ? [...selection].at(-1) : null;
+    highlightKey = '';
+    if (edit.selected) setSelectionTint(true);
+    updateSelection();
+    publishFixtures();
+    requestDraw();
+  }
+  controls.actions.undo = () => {
+    if (!history.length) return false;
+    future.push(fixtureSnapshot());
+    restoreSnapshot(history.pop());
+    syncHistoryState();
+    return true;
+  };
+  controls.actions.redo = () => {
+    if (!future.length) return false;
+    history.push(fixtureSnapshot());
+    restoreSnapshot(future.pop());
+    syncHistoryState();
+    return true;
+  };
+
+  function setSelectionTint(valid) {
+    const color = valid ? '#c8551f' : '#a4161a';
+    selectionHelper.material.color.set(color);
+    markerFill.color.set(color);
+    markerLine.color.set(color);
+  }
+
+  // 对齐参考线：拖动时把构件的边/中线与相邻构件、墙线对齐并磁吸。
+  // 用贴地的细长面片而不是 1px 线，任何缩放下都看得清。
+  const GUIDE_COLOR = '#d946ef';
+  const guideMaterial = new THREE.MeshBasicMaterial({
+    color: GUIDE_COLOR, transparent: true, opacity: .9, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+  });
+  const guidePlane = new THREE.PlaneGeometry(1, 1);
+  const guideVertical = new THREE.Mesh(guidePlane, guideMaterial);
+  const guideHorizontal = new THREE.Mesh(guidePlane, guideMaterial);
+  for (const strip of [guideVertical, guideHorizontal]) {
+    strip.rotation.x = -Math.PI / 2;
+    strip.renderOrder = 8;
+    strip.visible = false;
+    strip.frustumCulled = false;
+    scene.add(strip);
+  }
+  const GUIDE_WIDTH = mmToUnitsX(60) / storeData.scale.x; // 60 mm 宽
+  const GUIDE_DEPTH = (1982 - (-484)) / storeData.scale.y;
+  const GUIDE_SPAN = (1058 - 90) / storeData.scale.x;
+  const GUIDE_CENTER_Z = 749 / storeData.scale.y - 749 / storeData.scale.y;
+  const GUIDE_CENTER_X = 574 / storeData.scale.x - 574 / storeData.scale.x;
+
+  function guideCandidates() {
+    const xs = [90, 1058];
+    const ys = [-484, 1982];
+    for (const other of storeData.fixtures) {
+      if (other.removed || !fixtureGroups.has(other) || other === edit.selected) continue;
+      const half = rotatedHalf(other);
+      const cx = other.x + other.w / 2;
+      const cy = other.y + other.d / 2;
+      xs.push(cx - half.x, cx, cx + half.x);
+      ys.push(cy - half.y, cy, cy + half.y);
+    }
+    return {xs, ys};
+  }
+
+  function alignToGuides(f, cx, cy, threshold) {
+    const half = rotatedHalf(f);
+    const {xs, ys} = guideCandidates();
+    let bestX = null;
+    let bestY = null;
+    for (const edge of [cx - half.x, cx, cx + half.x]) {
+      for (const line of xs) {
+        const distance = Math.abs(edge - line);
+        if (distance <= threshold && (!bestX || distance < bestX.distance)) {
+          bestX = {distance, delta: line - edge, line};
+        }
+      }
+    }
+    for (const edge of [cy - half.y, cy, cy + half.y]) {
+      for (const line of ys) {
+        const distance = Math.abs(edge - line);
+        if (distance <= threshold && (!bestY || distance < bestY.distance)) {
+          bestY = {distance, delta: line - edge, line};
+        }
+      }
+    }
+    return {
+      cx: cx + (bestX?.delta ?? 0),
+      cy: cy + (bestY?.delta ?? 0),
+      guideX: bestX?.line,
+      guideY: bestY?.line,
+    };
+  }
+
+  function drawGuides(guideX, guideY) {
+    guideVertical.visible = guideX !== undefined;
+    guideHorizontal.visible = guideY !== undefined;
+    if (guideX !== undefined) {
+      guideVertical.position.set((guideX - 574) / storeData.scale.x, .09, GUIDE_CENTER_Z);
+      guideVertical.scale.set(GUIDE_WIDTH, GUIDE_DEPTH, 1);
+    }
+    if (guideY !== undefined) {
+      guideHorizontal.position.set(GUIDE_CENTER_X, .09, (guideY - 749) / storeData.scale.y);
+      guideHorizontal.scale.set(GUIDE_SPAN, GUIDE_WIDTH, 1);
+    }
+  }
+
+  // 多选：selection 是集合，edit.selected 是"主选件"（面板与包围盒用）。
+  const selection = new Set();
+  let highlighted = [];
+  let highlightKey = '';
+  function applyHighlight() {
+    const key = [...selection].map(f => f.id).sort().join(',');
+    if (key === highlightKey) return;
+    highlightKey = key;
+    for (const entry of highlighted) {
+      const {material, emissive, intensity} = entry.highlight;
+      if (emissive) material.emissive.copy(emissive);
+      else material.emissive?.set(0x000000);
+      material.emissiveIntensity = intensity ?? 1;
+    }
+    highlighted = [];
+    for (const fixture of selection) {
+      fixtureGroups.get(fixture)?.traverse(item => {
+        const entry = item.userData.highlight;
+        if (!entry) return;
+        // 跨构件共享的材质不染色，否则会连带点亮别的柜子。
+        if ((materialOwners.get(entry.material)?.size ?? 0) > 1) return;
+        entry.material.emissive?.set('#c8551f');
+        entry.material.emissiveIntensity = selection.size > 1 ? .22 : .32;
+        highlighted.push({highlight: entry});
+      });
+    }
+  }
+
+  function updateSelection() {
+    applyHighlight();
+    for (const [item, marker] of markerByFixture) marker.visible = selection.has(item);
+    const group = edit.selected && fixtureGroups.get(edit.selected);
+    if (!group) {
+      selectionHelper.visible = false;
+      return;
+    }
+    selectionBox.setFromObject(group);
+    selectionHelper.visible = true;
+  }
+
+  function selectFixture(f, additive = false) {
+    setHover(null);
+    if (!f) selection.clear();
+    else if (additive) {
+      if (selection.has(f)) selection.delete(f);
+      else selection.add(f);
+    } else {
+      selection.clear();
+      selection.add(f);
+    }
+    edit.selected = f && selection.has(f) ? f : (selection.size ? [...selection].at(-1) : null);
+    if (edit.selected) setSelectionTint(true);
+    controls.update({
+      selectedFixture: edit.selected ? summarize(edit.selected) : null,
+      selectedCount: selection.size,
+      selectedIds: [...selection].map(item => item.id),
+      selectionGap: selectionGap(),
+    });
+    updateSelection();
+    requestDraw();
+  }
+
+  let lastBlocker = null;
+  // 整组移动用：合法性已由二分判定，直接落位，保证每个成员位移完全一致。
+  function placeFixtureRaw(f, cx, cy) {
+    const group = fixtureGroups.get(f);
+    if (!group) return;
+    group.position.copy(toWorld(cx, cy));
+    f.x = cx - f.w / 2;
+    f.y = cy - f.d / 2;
+  }
+
+  function setFixtureCenter(f, cx, cy) {
+    const group = fixtureGroups.get(f);
+    if (!group) return false;
+    const point = clampCenter(f, cx, cy);
+    group.position.copy(toWorld(point.x, point.y));
+    f.x = point.x - f.w / 2;
+    f.y = point.y - f.d / 2;
+    const inside = fixtureReachable(point.x, point.y, f);
+    lastBlocker = findBlocker(f, point.x, point.y);
+    const ok = inside && !lastBlocker;
+    setSelectionTint(ok);
+    updateSelection();
+    return ok;
+  }
+
+  function pointerToNdc(clientX, clientY) {
+    const rect = surface.getBoundingClientRect();
+    return new THREE.Vector2(
+      (clientX - rect.left) / rect.width * 2 - 1,
+      1 - (clientY - rect.top) / rect.height * 2,
+    );
+  }
+
+  function groundPoint(clientX, clientY) {
+    editorRay.setFromCamera(pointerToNdc(clientX, clientY), camera);
+    return editorRay.ray.intersectPlane(groundPlane, groundHit) ? groundHit.clone() : null;
+  }
+
+  function pickFixture(clientX, clientY) {
+    const targets = [];
+    for (const [fixtureItem, group] of fixtureGroups) {
+      if (fixtureItem.removed || !group.visible) continue;
+      group.traverseVisible(item => { if (item.isMesh && !item.userData.noPick) targets.push(item); });
+    }
+    editorRay.setFromCamera(pointerToNdc(clientX, clientY), camera);
+    const hit = editorRay.intersectObjects(targets, false)[0];
+    if (hit) return meshToFixture.get(hit.object) ?? null;
+    // 细长构件（挂腊肉架、接油槽）很难点到，退化成按屏幕距离就近拾取。
+    const rect = surface.getBoundingClientRect();
+    let best = null;
+    let bestDistance = 18;
+    for (const [fixtureItem, group] of fixtureGroups) {
+      if (fixtureItem.removed || !group.visible) continue;
+      const point = group.position.clone().project(camera);
+      if (Math.abs(point.z) > 1) continue;
+      const dx = (point.x + 1) / 2 * rect.width + rect.left - clientX;
+      const dy = (1 - point.y) / 2 * rect.height + rect.top - clientY;
+      const distance = Math.hypot(dx, dy);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = fixtureItem;
+      }
+    }
+    return best;
+  }
+
+  controls.actions.selectFixture = id => {
+    selectFixture(storeData.fixtures.find(item => item.id === id) ?? null);
+  };
+  controls.actions.toggleFixture = id => {
+    selectFixture(storeData.fixtures.find(item => item.id === id) ?? null, true);
+  };
+  controls.actions.rotateFixture = (id, direction = 1) => {
+    const f = storeData.fixtures.find(item => item.id === id);
+    const group = f && fixtureGroups.get(f);
+    if (!group) return false;
+    const before = fixtureSnapshot();
+    const previousRot = Number(f.rot) || 0;
+    f.rot = (previousRot + (direction >= 0 ? 90 : 270)) % 360;
+    group.rotation.y = THREE.MathUtils.degToRad(f.rot);
+    // 转完可能压到墙外，夹回店内；压到邻居就退回原朝向。
+    const ok = setFixtureCenter(f, f.x + f.w / 2, f.y + f.d / 2);
+    if (!ok && lastBlocker) {
+      const blockerName = lastBlocker.name;
+      f.rot = previousRot;
+      group.rotation.y = THREE.MathUtils.degToRad(previousRot);
+      setFixtureCenter(f, f.x + f.w / 2, f.y + f.d / 2);
+      controls.update({message: `旋转会和「${blockerName}」重叠，已保持原朝向。`});
+      requestDraw();
+      return false;
+    }
+    pushHistory(before);
+    controls.update({selectedFixture: summarize(f), message: ''});
+    publishFixtures();
+    requestDraw();
+    return true;
+  };
+  controls.actions.deleteSelection = () => {
+    const members = [...selection].filter(f => fixtureGroups.has(f) && !f.removed);
+    if (!members.length) return false;
+    pushHistory();
+    for (const f of members) {
+      f.removed = true;
+      const group = fixtureGroups.get(f);
+      if (group) group.visible = false;
+    }
+    selection.clear();
+    edit.selected = null;
+    highlightKey = '';
+    controls.update({selectedFixture: null, selectedCount: 0, selectedIds: []});
+    updateSelection();
+    publishFixtures();
+    controls.update({message: `已移出 ${members.length} 件。`});
+    requestDraw();
+    return true;
+  };
+  controls.actions.deleteFixture = id => {
+    const f = storeData.fixtures.find(item => item.id === id);
+    if (!f) return;
+    pushHistory();
+    f.removed = true;
+    const group = fixtureGroups.get(f);
+    if (group) group.visible = false;
+    if (edit.selected === f) selectFixture(null);
+    publishFixtures();
+    requestDraw();
+  };
+  let editSequence = 0;
+  function nextFixtureId() {
+    const used = new Set(storeData.fixtures.map(f => f.id));
+    let id;
+    do { id = 'editor-' + (++editSequence); } while (used.has(id));
+    return id;
+  }
+  // 落点被占用时，沿同心圆找一个能放下的空位。
+  function findFreeSpot(f, cx, cy) {
+    const near = mmToUnitsX(100);
+    const far = mmToUnitsX(900);
+    for (let radius = near; radius <= far; radius += near) {
+      for (let step = 0; step < 12; step++) {
+        const angle = step / 12 * Math.PI * 2;
+        const x = cx + Math.cos(angle) * radius;
+        const y = cy + Math.sin(angle) * radius * (storeData.scale.x / storeData.scale.y);
+        if (!fixtureReachable(x, y, f)) continue;
+        if (findBlocker(f, x, y)) continue;
+        return {x, y};
+      }
+    }
+    return null;
+  }
+
+  controls.actions.addFixture = (componentId, dropPoint) => {
+    const component = componentById.get(componentId);
+    if (!component || previewComponent) return false;
+    const before = fixtureSnapshot();
+    const point = dropPoint ? {x: toPlanX(dropPoint.x), y: toPlanY(dropPoint.z)} : {x: 574, y: 749};
+    const f = resolveFixture({id: nextFixtureId(), componentId, info: '编辑模式新增'}, storeData.scale);
+    Object.defineProperty(f, 'rawKeys', {
+      value: new Set(['id', 'componentId', 'name', 'info']), enumerable: false, configurable: true,
+    });
+    let cx = Math.round(point.x / SNAP_X) * SNAP_X;
+    let cy = Math.round(point.y / SNAP_Y) * SNAP_Y;
+    if (!fixtureReachable(cx, cy, f)) {
+      cx = 574;
+      cy = 749;
+    }
+    let message = '';
+    if (findBlocker(f, cx, cy)) {
+      const spot = findFreeSpot(f, cx, cy);
+      if (spot) {
+        cx = spot.x;
+        cy = spot.y;
+        message = '落点已被占用，已放到最近的空位。';
+      } else {
+        message = '附近没有空位，拖开后再调整。';
+      }
+    }
+    f.x = cx - f.w / 2;
+    f.y = cy - f.d / 2;
+    storeData.fixtures.push(f);
+    drawCatalogFixtures([f]);
+    const group = wrapFixture(f);
+    if (!group) {
+      storeData.fixtures.pop();
+      return false;
+    }
+    for (const {mesh: item} of catalogMeshes.get(f) ?? []) {
+      const opaque = !item.material.transparent && !item.material.transmission;
+      item.castShadow = opaque;
+      item.receiveShadow = opaque && item.material.isMeshStandardMaterial;
+    }
+    applyFinishPalette();
+    pushHistory(before);
+    selectFixture(f);
+    publishFixtures();
+    controls.update({message});
+    requestDraw();
+    return true;
+  };
+  controls.actions.dropComponent = (componentId, clientX, clientY) => {
+    const point = groundPoint(clientX, clientY);
+    return controls.actions.addFixture(componentId, point);
+  };
+
+  let hoveredFixture = null;
+  function setHover(fixture) {
+    if (hoveredFixture === fixture) return;
+    const restore = target => {
+      if (!target || target === edit.selected) return;
+      fixtureGroups.get(target)?.traverse(item => {
+        const entry = item.userData.highlight;
+        if (!entry) return;
+        if ((materialOwners.get(entry.material)?.size ?? 0) > 1) return;
+        if (entry.emissive) entry.material.emissive.copy(entry.emissive);
+        else entry.material.emissive?.set(0x000000);
+        entry.material.emissiveIntensity = entry.intensity ?? 1;
+      });
+    };
+    restore(hoveredFixture);
+    hoveredFixture = fixture;
+    if (fixture && fixture !== edit.selected) {
+      fixtureGroups.get(fixture)?.traverse(item => {
+        const entry = item.userData.highlight;
+        if (!entry) return;
+        if ((materialOwners.get(entry.material)?.size ?? 0) > 1) return;
+        entry.material.emissive?.set('#c8551f');
+        entry.material.emissiveIntensity = .14;
+      });
+      requestDraw();
+    }
+  }
+
+  controls.actions.hoverFixture = id => {
+    setHover(id ? storeData.fixtures.find(item => item.id === id) ?? null : null);
+  };
+
+  // 复制一份，放在源构件旁边最近的空位。
+  controls.actions.duplicateFixture = id => {
+    const source = storeData.fixtures.find(item => item.id === id);
+    if (!source?.componentId || previewComponent) return false;
+    const before = fixtureSnapshot();
+    const copy = resolveFixture({id: nextFixtureId(), componentId: source.componentId,
+      info: source.info ?? '编辑模式复制'}, storeData.scale);
+    Object.defineProperty(copy, 'rawKeys', {
+      value: new Set(['id', 'componentId', 'name', 'info']), enumerable: false, configurable: true,
+    });
+    copy.rot = Number(source.rot) || 0;
+    const cx = source.x + source.w / 2 + source.w / 2 + mmToUnitsX(120);
+    const cy = source.y + source.d / 2;
+    const spot = isFreeCenter(copy, cx, cy) ? {x: cx, y: cy} : findFreeSpot(copy, cx, cy);
+    if (!spot) {
+      controls.update({message: '附近没有空位放复制件。'});
+      return false;
+    }
+    copy.x = spot.x - copy.w / 2;
+    copy.y = spot.y - copy.d / 2;
+    storeData.fixtures.push(copy);
+    drawCatalogFixtures([copy]);
+    const group = wrapFixture(copy);
+    if (!group) {
+      storeData.fixtures.pop();
+      return false;
+    }
+    for (const {mesh: item} of catalogMeshes.get(copy) ?? []) {
+      const opaque = !item.material.transparent && !item.material.transmission;
+      item.castShadow = opaque;
+      item.receiveShadow = opaque && item.material.isMeshStandardMaterial;
+    }
+    applyFinishPalette();
+    pushHistory(before);
+    selectFixture(copy);
+    publishFixtures();
+    controls.update({message: '已复制一份。'});
+    requestDraw();
+    return true;
+  };
+
+  // 镜头对准选中构件。
+  controls.actions.focusFixture = id => {
+    const f = storeData.fixtures.find(item => item.id === id);
+    const group = f && fixtureGroups.get(f);
+    if (!group) return false;
+    panOffset.set(group.position.x, 0, group.position.z);
+    focusY = .9;
+    const size = Math.max(f.w / storeData.scale.x, f.d / storeData.scale.y);
+    span = THREE.MathUtils.clamp(size * 5.5, 2.6, 9);
+    requestDraw();
+    saveSettings();
+    return true;
+  };
+
+  // 等距分布：保留两端，把中间构件按相等的净距排开。
+  controls.actions.distributeSelection = axis => {
+    const members = [...selection].filter(f => fixtureGroups.has(f) && !f.removed);
+    if (members.length < 3) {
+      controls.update({message: '至少选 3 件才能等距分布。'});
+      return false;
+    }
+    const horizontal = axis !== 'y';
+    const size = f => horizontal ? rotatedHalf(f).x * 2 : rotatedHalf(f).y * 2;
+    const center = f => horizontal ? f.x + f.w / 2 : f.y + f.d / 2;
+    const sorted = [...members].sort((a, b) => center(a) - center(b));
+    const first = sorted[0];
+    const last = sorted.at(-1);
+    const span = center(last) - center(first);
+    const totalSize = sorted.slice(1, -1).reduce((sum, f) => sum + size(f), 0);
+    const gap = (span - size(first) / 2 - size(last) / 2 - totalSize) / (sorted.length - 1);
+    if (gap < 0) {
+      controls.update({message: '空间不够，放不下等距排列。'});
+      return false;
+    }
+    const before = fixtureSnapshot();
+    let cursor = center(first) + size(first) / 2 + gap;
+    const targets = [];
+    for (const f of sorted.slice(1, -1)) {
+      targets.push([f, cursor + size(f) / 2]);
+      cursor += size(f) + gap;
+    }
+    // 全部目标位置都合法才应用，否则整组不动。
+    const group = new Set(members);
+    for (const [f, target] of targets) {
+      const cx = horizontal ? target : f.x + f.w / 2;
+      const cy = horizontal ? f.y + f.d / 2 : target;
+      if (!isFreeCenter(f, cx, cy, group)) {
+        controls.update({message: '等距排列会和别的构件重叠，已放弃。'});
+        return false;
+      }
+    }
+    for (const [f, target] of targets) {
+      const cx = horizontal ? target : f.x + f.w / 2;
+      const cy = horizontal ? f.y + f.d / 2 : target;
+      placeFixtureRaw(f, cx, cy);
+    }
+    pushHistory(before);
+    publishFixtures();
+    updateSelection();
+    controls.update({message: `已按${horizontal ? '水平' : '垂直'}等距排列 ${members.length} 件。`});
+    requestDraw();
+    return true;
+  };
+
+  // 一键贴墙对齐：左/右/入口/后墙，或沿左右墙居中。
+  controls.actions.alignFixtureTo = (id, edge) => {
+    const f = storeData.fixtures.find(item => item.id === id);
+    const group = f && fixtureGroups.get(f);
+    if (!group) return false;
+    const half = rotatedHalf(f);
+    const before = fixtureSnapshot();
+    const previous = {x: f.x + f.w / 2, y: f.y + f.d / 2};
+    const targets = {
+      left: {x: 90 + half.x, y: previous.y},
+      right: {x: 1058 - half.x, y: previous.y},
+      front: {x: previous.x, y: 1982 - half.y},
+      back: {x: previous.x, y: -484 + half.y},
+      center: {x: (90 + 1058) / 2, y: previous.y},
+      middle: {x: previous.x, y: (-484 + 1982) / 2},
+    };
+    const target = targets[edge];
+    if (!target) return false;
+    if (!setFixtureCenter(f, target.x, target.y)) {
+      const blockedBy = lastBlocker;
+      setFixtureCenter(f, previous.x, previous.y);
+      setSelectionTint(true);
+      controls.update({message: blockedBy
+        ? `对齐后会和「${blockedBy.name}」重叠，已保持原位。`
+        : '对齐后超出店内范围，已保持原位。'});
+      requestDraw();
+      return false;
+    }
+    setSelectionTint(true);
+    pushHistory(before);
+    publishFixtures();
+    controls.update({selectedFixture: summarize(f), message: '已对齐。'});
+    requestDraw();
+    return true;
+  };
+
+  // 整组位移：二分出"全组都合法"的最大比例后应用。
+  function moveGroupBy(members, dx, dy) {
+    const group = new Set(members);
+    const origins = new Map(members.map(f => [f, {x: f.x + f.w / 2, y: f.y + f.d / 2}]));
+    const fits = t => members.every(f => {
+      const o = origins.get(f);
+      return isFreeCenter(f, o.x + dx * t, o.y + dy * t, group);
+    });
+    let low = 0;
+    let high = 1;
+    if (fits(1)) low = 1;
+    else {
+      for (let i = 0; i < 14; i++) {
+        const mid = (low + high) / 2;
+        if (fits(mid)) low = mid;
+        else high = mid;
+      }
+    }
+    if (low <= 0) return 0;
+    for (const f of members) {
+      const o = origins.get(f);
+      placeFixtureRaw(f, o.x + dx * low, o.y + dy * low);
+    }
+    return low;
+  }
+
+  controls.actions.alignSelection = (edge) => {
+    const members = [...selection].filter(f => fixtureGroups.has(f) && !f.removed);
+    if (!members.length) return false;
+    const before = fixtureSnapshot();
+    if (members.length === 1) return controls.actions.alignFixtureTo(members[0].id, edge);
+    const boxes = members.map(f => planBox(f, f.x + f.w / 2, f.y + f.d / 2));
+    const bounds = {
+      minX: Math.min(...boxes.map(b => b.minX)),
+      maxX: Math.max(...boxes.map(b => b.maxX)),
+      minY: Math.min(...boxes.map(b => b.minY)),
+      maxY: Math.max(...boxes.map(b => b.maxY)),
+    };
+    let applied = 1;
+    if (edge === 'left' || edge === 'right' || edge === 'center') {
+      const targetMin = edge === 'left' ? 90 : edge === 'right' ? 1058 - (bounds.maxX - bounds.minX) : (90 + 1058) / 2 - (bounds.maxX - bounds.minX) / 2;
+      applied = moveGroupBy(members, targetMin - bounds.minX, 0);
+    } else if (edge === 'front' || edge === 'back' || edge === 'middle') {
+      const targetMin = edge === 'front' ? 1982 - (bounds.maxY - bounds.minY) : edge === 'back' ? -484 : (-484 + 1982) / 2 - (bounds.maxY - bounds.minY) / 2;
+      applied = moveGroupBy(members, 0, targetMin - bounds.minY);
+    } else if (edge === 'edge-left' || edge === 'edge-right' || edge === 'edge-front' || edge === 'edge-back') {
+      // 组内对齐：把每个构件的对应边对齐到组的包围盒边。
+      for (const f of members) {
+        const box = planBox(f, f.x + f.w / 2, f.y + f.d / 2);
+        const dx = edge === 'edge-left' ? bounds.minX - box.minX : edge === 'edge-right' ? bounds.maxX - box.maxX : 0;
+        const dy = edge === 'edge-front' ? bounds.maxY - box.maxY : edge === 'edge-back' ? bounds.minY - box.minY : 0;
+        if (dx || dy) setFixtureCenter(f, f.x + f.w / 2 + dx, f.y + f.d / 2 + dy);
+      }
+    } else {
+      return false;
+    }
+    if (applied <= 0) {
+      for (const item of before) {
+        const f = storeData.fixtures.find(x => x.id === item.id);
+        const group = f && fixtureGroups.get(f);
+        if (!f || !group) continue;
+        f.x = item.x; f.y = item.y;
+        group.position.copy(toWorld(f.x + f.w / 2, f.y + f.d / 2));
+      }
+      controls.update({message: '那里放不下这一组，位置没变。'});
+      requestDraw();
+      return false;
+    }
+    setSelectionTint(true);
+    pushHistory(before);
+    publishFixtures();
+    controls.update({selectedFixture: summarize(edit.selected), message: `已对齐 ${members.length} 件。`});
+    updateSelection();
+    requestDraw();
+    return true;
+  };
+
+  // 任意角度旋转（含碰撞回退），供面板角度输入与 [ ] 微调使用。
+  controls.actions.setFixtureAngle = (id, degrees) => {
+    const f = storeData.fixtures.find(item => item.id === id);
+    const group = f && fixtureGroups.get(f);
+    if (!group) return false;
+    const target = ((Math.round(Number(degrees)) % 360) + 360) % 360;
+    if (!Number.isFinite(target) || target === (Number(f.rot) || 0)) return true;
+    const before = fixtureSnapshot();
+    const previous = Number(f.rot) || 0;
+    f.rot = target;
+    group.rotation.y = THREE.MathUtils.degToRad(target);
+    if (!setFixtureCenter(f, f.x + f.w / 2, f.y + f.d / 2)) {
+      const blockedBy = lastBlocker;
+      f.rot = previous;
+      group.rotation.y = THREE.MathUtils.degToRad(previous);
+      setFixtureCenter(f, f.x + f.w / 2, f.y + f.d / 2);
+      controls.update({message: blockedBy
+        ? `转到 ${target}° 会和「${blockedBy.name}」重叠。`
+        : `转到 ${target}° 会超出店内。`});
+      requestDraw();
+      return false;
+    }
+    setSelectionTint(true);
+    pushHistory(before);
+    publishFixtures();
+    controls.update({selectedFixture: summarize(f), message: ''});
+    requestDraw();
+    return true;
+  };
+
+  // 面板数值定位：距左墙、距入口（米）。
+  controls.actions.setFixtureWalls = (id, walls) => {
+    const f = storeData.fixtures.find(item => item.id === id);
+    if (!f || !fixtureGroups.has(f)) return false;
+    const before = fixtureSnapshot();
+    const previous = {x: f.x + f.w / 2, y: f.y + f.d / 2};
+    const left = Number(walls.left);
+    const front = Number(walls.front);
+    if (!Number.isFinite(left) || !Number.isFinite(front)) return false;
+    const cx = 90 + left * storeData.scale.x;
+    const cy = 1982 - front * storeData.scale.y;
+    const ok = setFixtureCenter(f, cx, cy);
+    if (!ok) {
+      const blockedBy = lastBlocker;
+      setFixtureCenter(f, previous.x, previous.y);
+      setSelectionTint(true);
+      controls.update({message: blockedBy
+        ? `那个位置会被「${blockedBy.name}」占用。`
+        : '那个位置已经贴到墙外了。'});
+      requestDraw();
+      return false;
+    }
+    pushHistory(before);
+    publishFixtures();
+    controls.update({selectedFixture: summarize(f), message: ''});
+    requestDraw();
+    return true;
+  };
+
+  // 面板直接设定朝向（0/90/180/270）。
+  controls.actions.setFixtureRotation = (id, degrees) => {
+    const f = storeData.fixtures.find(item => item.id === id);
+    const group = f && fixtureGroups.get(f);
+    if (!group) return false;
+    const target = ((Math.round(Number(degrees) / 90) * 90) % 360 + 360) % 360;
+    if (target === (Number(f.rot) || 0)) return true;
+    const before = fixtureSnapshot();
+    const previous = Number(f.rot) || 0;
+    f.rot = target;
+    group.rotation.y = THREE.MathUtils.degToRad(target);
+    if (!setFixtureCenter(f, f.x + f.w / 2, f.y + f.d / 2)) {
+      f.rot = previous;
+      group.rotation.y = THREE.MathUtils.degToRad(previous);
+      setFixtureCenter(f, f.x + f.w / 2, f.y + f.d / 2);
+      controls.update({message: `旋转会和「${lastBlocker?.name ?? '相邻柜体'}」重叠。`});
+      requestDraw();
+      return false;
+    }
+    setSelectionTint(true);
+    pushHistory(before);
+    publishFixtures();
+    controls.update({selectedFixture: summarize(f)});
+    requestDraw();
+    return true;
+  };
+
+  // 仅开发环境：把构件世界中心投影成屏幕坐标，便于自动化回归拖动。
+  if (import.meta.env?.DEV) {
+    controls.actions.debugProject = id => {
+      const f = storeData.fixtures.find(item => item.id === id);
+      const group = f && fixtureGroups.get(f);
+      if (!group) return null;
+      const point = group.position.clone().project(camera);
+      const rect = surface.getBoundingClientRect();
+      return {
+        x: rect.left + (point.x + 1) / 2 * rect.width,
+        y: rect.top + (1 - point.y) / 2 * rect.height,
+        visible: Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1,
+      };
+    };
+    controls.actions.debugTryMove = (id, cx, cy) => {
+      const f = storeData.fixtures.find(item => item.id === id);
+      if (!f) return {error: 'no fixture'};
+      const ok = setFixtureCenter(f, cx, cy);
+      return {ok, blocker: lastBlocker?.id ?? null, x: f.x, y: f.y,
+        center: {x: f.x + f.w / 2, y: f.y + f.d / 2}};
+    };
+    controls.actions.debugOverlaps = () => {
+      const pairs = [];
+      const active = storeData.fixtures.filter(f => !f.removed && fixtureGroups.has(f));
+      for (let i = 0; i < active.length; i++) {
+        for (let j = i + 1; j < active.length; j++) {
+          const a = active[i];
+          const b = active[j];
+          if (ACCESSORY_KINDS.has(a.kind) || ACCESSORY_KINDS.has(b.kind)) continue;
+          if (WALL_FINISH_KINDS.has(a.kind) || WALL_FINISH_KINDS.has(b.kind)) continue;
+          const ra = verticalRange(a);
+          const rb = verticalRange(b);
+          if (Math.min(ra.max, rb.max) - Math.max(ra.min, rb.min) <= VERTICAL_TOLERANCE) continue;
+          const boxA = planBox(a, a.x + a.w / 2, a.y + a.d / 2);
+          const boxB = planBox(b, b.x + b.w / 2, b.y + b.d / 2);
+          const overlapX = Math.min(boxA.maxX, boxB.maxX) - Math.max(boxA.minX, boxB.minX);
+          const overlapZ = Math.min(boxA.maxY, boxB.maxY) - Math.max(boxA.minY, boxB.minY);
+          if (overlapX > OVERLAP_TOLERANCE && overlapZ > OVERLAP_TOLERANCE) pairs.push([a.id, b.id]);
+        }
+      }
+      return pairs;
+    };
+    controls.actions.debugPick = (x, y) => pickFixture(x, y)?.id ?? null;
+    controls.actions.debugBox = id => {
+      const f = storeData.fixtures.find(item => item.id === id);
+      if (!f) return null;
+      const half = rotatedHalf(f);
+      const cx = f.x + f.w / 2;
+      const cy = f.y + f.d / 2;
+      return {halfX: +half.x.toFixed(2), halfY: +half.y.toFixed(2), rot: Number(f.rot) || 0,
+        widthMeters: +(half.x * 2 / storeData.scale.x).toFixed(3)};
+    };
+    // 纯数学探针：不改变状态，只按给定角度算包围盒，用于验证旋转数学。
+    controls.actions.debugHalf = (id, rot) => {
+      const f = storeData.fixtures.find(item => item.id === id);
+      if (!f) return null;
+      const half = rotatedHalf({...f, rot});
+      return {halfX: +half.x.toFixed(2), halfY: +half.y.toFixed(2)};
+    };
+    controls.actions.debugCamera = () => ({angle, elevation, span, pan: panOffset.toArray()});
+    controls.actions.debugGuides = () => ({
+      vertical: guideVertical.visible,
+      horizontal: guideHorizontal.visible,
+      verticalX: +guideVertical.position.x.toFixed(3),
+      horizontalZ: +guideHorizontal.position.z.toFixed(3),
+    });
+    controls.actions.debugFlags = () => {
+      let sprites = 0;
+      let inLabels = 0;
+      scene.traverseVisible(item => {
+        if (!item.isSprite) return;
+        sprites++;
+        for (let node = item; node; node = node.parent) if (node === labels) { inLabels++; break; }
+      });
+      return {
+        editing: edit.active,
+        labels: labels.visible,
+        labelsChildren: labels.children.length,
+        spritesVisible: sprites,
+        spritesUnderLabels: inLabels,
+        selection: selectionHelper.visible,
+        selected: edit.selected?.id ?? null,
+        guides: guideVertical.visible || guideHorizontal.visible,
+        hovered: hoveredFixture?.id ?? null,
+        fixtures: fixtureGroups.size,
+      };
+    };
+  }
+  function serializeFixtures() {
+    const round = value => Math.round(value * 100) / 100;
+    return storeData.fixtures.filter(f => !f.removed).map(f => {
+      const out = {};
+      for (const key of f.rawKeys ?? []) {
+        if (key === 'x' || key === 'y' || f[key] === undefined) continue;
+        out[key] = f[key];
+      }
+      out.x = round(f.x);
+      out.y = round(f.y);
+      if (Number(f.rot)) out.rot = Number(f.rot);
+      return out;
+    });
+  }
+  controls.actions.saveLayout = async () => {
+    const store = controls.getSnapshot().storeName;
+    if (!store) throw new Error('缺少门店名称，无法保存布局。');
+    await saveFixturesDraft(store, serializeFixtures());
+    publishFixtures(false);
+  };
+  controls.actions.setEditing = active => {
+    const next = Boolean(active);
+    if (next === edit.active) return;
+    edit.active = next;
+    if (next) {
+      edit.labelsVisible = labels.visible;
+      labels.visible = false;
+      controls.update({toggles: {...controls.getSnapshot().toggles, labels: false}});
+    } else {
+      labels.visible = edit.labelsVisible;
+      controls.update({toggles: {...controls.getSnapshot().toggles, labels: edit.labelsVisible}});
+      selectionHelper.visible = false;
+      edit.selected = null;
+    }
+    controls.update({editing: next, selectedFixture: null});
+    requestDraw();
+  };
+  if (controls.getSnapshot().editing) {
+    edit.active = true;
+    edit.labelsVisible = labels.visible;
+    labels.visible = false;
+    controls.update({toggles: {...controls.getSnapshot().toggles, labels: false}});
+    publishFixtures(false);
+  }
+
   const surface = renderer.domElement;
+  // 触屏：双指缩放 + 平移。指针事件统一处理，指针捕获阶段先拦下来。
+  const touches = new Map();
+  let pinch = null;
+  const pinchMid = () => {
+    const [a, b] = [...touches.values()];
+    return {
+      distance: Math.hypot(a.x - b.x, a.y - b.y),
+      mid: {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2},
+    };
+  };
+  surface.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch') return;
+    touches.set(event.pointerId, {x: event.clientX, y: event.clientY});
+    if (touches.size === 2) {
+      const state2 = pinchMid();
+      pinch = {distance: Math.max(state2.distance, 1), mid: state2.mid, span};
+      dragFixture = null;
+      drag = null;
+      tip.hidden = true;
+    }
+  }, true);
+  surface.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'touch' || !touches.has(event.pointerId)) return;
+    touches.set(event.pointerId, {x: event.clientX, y: event.clientY});
+    if (!pinch || touches.size < 2) return;
+    const state2 = pinchMid();
+    span = THREE.MathUtils.clamp(pinch.span * (pinch.distance / Math.max(state2.distance, 1)), 2.8, 21);
+    const metersPerPixel = span / host.clientHeight;
+    const dx = state2.mid.x - pinch.mid.x;
+    const dy = state2.mid.y - pinch.mid.y;
+    panOffset.addScaledVector(panAxis.setFromMatrixColumn(camera.matrixWorld, 0), -dx * metersPerPixel);
+    panOffset.addScaledVector(panAxis.setFromMatrixColumn(camera.matrixWorld, 1), dy * metersPerPixel);
+    pinch.mid = state2.mid;
+    requestDraw();
+  }, true);
+  const endTouch = event => {
+    if (event.pointerType !== 'touch') return;
+    touches.delete(event.pointerId);
+    if (touches.size < 2) pinch = null;
+  };
+  surface.addEventListener('pointerup', endTouch, true);
+  surface.addEventListener('pointercancel', endTouch, true);
+  // 右键用于转视角，屏蔽画布右键菜单。
+  surface.addEventListener('contextmenu', event => event.preventDefault());
   surface.addEventListener('pointerdown',event=>{
-    if (drag || event.button!==0) return;
-    drag={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,pan:event.shiftKey || controls.getSnapshot().pan};
+    if (pinch || drag || dragFixture) return;
+    const button = event.button;
+    if (![0, 1, 2].includes(button)) return;
+    // 编辑模式：构件上左键拖动=移动（Shift 为多选）；空白处左键拖动=转视角；Shift/中键拖空白=平移。
+    if (button === 0 && edit.active) {
+      const picked = pickFixture(event.clientX, event.clientY);
+      if (picked) {
+        // Shift 点选多选；已多选时点中组内构件保持整组。
+        if (event.shiftKey) selectFixture(picked, true);
+        else if (!selection.has(picked) || selection.size === 1) selectFixture(picked);
+        setHover(null);
+        const point = groundPoint(event.clientX, event.clientY);
+        const members = [...selection];
+        const origins = new Map(members.map(item => [item, {
+          x: item.x + item.w / 2, y: item.y + item.d / 2,
+        }]));
+        dragFixture = {
+          id: event.pointerId, fixture: picked, x: event.clientX, y: event.clientY,
+          moved: false, panelAt: 0, before: fixtureSnapshot(),
+          members, origins, set: new Set(members),
+          startPlan: point ? {x: toPlanX(point.x), y: toPlanY(point.z)} : {x: 0, y: 0},
+          origin: {x: picked.x + picked.w / 2, y: picked.y + picked.d / 2},
+          lastValid: {x: picked.x + picked.w / 2, y: picked.y + picked.d / 2},
+        };
+        surface.style.cursor = 'grabbing';
+        surface.setPointerCapture(event.pointerId);
+        return;
+      }
+      // 空白处：不拦，继续走下面的相机拖动；松手没移动才取消选择。
+    }
+    const panMode = Boolean(controls.getSnapshot().pan) || event.shiftKey || button === 1;
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,pan:panMode};
     surface.setPointerCapture(event.pointerId);
   });
   surface.addEventListener('pointermove',event=>{
-    if (drag?.id!==event.pointerId) return;
+    if (pinch) return;
+    if (dragFixture?.id === event.pointerId) {
+      const dx = event.clientX - dragFixture.x;
+      const dy = event.clientY - dragFixture.y;
+      if (!dragFixture.moved && Math.hypot(dx, dy) < 3) return;
+      dragFixture.moved = true;
+      const point = groundPoint(event.clientX, event.clientY);
+      if (point) {
+        const fixture = dragFixture.fixture;
+        const threshold = 8 * (span / host.clientHeight) * storeData.scale.x;
+        const planX = toPlanX(point.x);
+        const planY = toPlanY(point.z);
+
+        // 多选：整组按同一位移移动，二分出"全组都放得下"的最大比例。
+        if (dragFixture.members.length > 1) {
+          const delta = {x: planX - dragFixture.startPlan.x, y: planY - dragFixture.startPlan.y};
+          const group = dragFixture.set;
+          const fits = t => dragFixture.members.every(f => {
+            const o = dragFixture.origins.get(f);
+            return isFreeCenter(f, o.x + delta.x * t, o.y + delta.y * t, group);
+          });
+          let low = 0;
+          let high = 1;
+          if (fits(1)) low = 1;
+          else {
+            for (let i = 0; i < 14; i++) {
+              const mid = (low + high) / 2;
+              if (fits(mid)) low = mid;
+              else high = mid;
+            }
+          }
+          for (const f of dragFixture.members) {
+            const o = dragFixture.origins.get(f);
+            placeFixtureRaw(f, o.x + delta.x * low, o.y + delta.y * low);
+          }
+          updateSelection();
+          setSelectionTint(low > 0 || delta.x === 0 && delta.y === 0);
+          drawGuides();
+          const now = performance.now();
+          if (now - dragFixture.panelAt > 120) {
+            dragFixture.panelAt = now;
+            controls.update({selectedFixture: summarize(fixture)});
+          }
+          tip.textContent = `已选 ${dragFixture.members.length} 件 · 拖动整组移动`;
+          tip.hidden = false;
+          requestDraw();
+          return;
+        }
+
+        // 单选：跟手移动，同时吸附到相邻构件与墙线的边/中线；松手再对齐网格。
+        // 保持"按下点与构件中心的差值"，避免大柜体跳到光标下。
+        let cx = planX + (dragFixture.origin.x - dragFixture.startPlan.x);
+        let cy = planY + (dragFixture.origin.y - dragFixture.startPlan.y);
+        const aligned = alignToGuides(fixture, cx, cy, threshold);
+        cx = aligned.cx;
+        cy = aligned.cy;
+        drawGuides(aligned.guideX, aligned.guideY);
+        const valid = setFixtureCenter(fixture, cx, cy);
+        if (valid) dragFixture.lastValid = {x: cx, y: cy};
+        // 面板数字节流刷新，避免每帧重渲染侧栏。
+        const now = performance.now();
+        if (now - dragFixture.panelAt > 100) {
+          dragFixture.panelAt = now;
+          controls.update({selectedFixture: summarize(fixture), dragMeasure: buildMeasureLabels(fixture)});
+        }
+        const live = summarize(fixture);
+        const hint = lastBlocker
+          ? ` · 与「${lastBlocker.name}」重叠，松手会退回上一处空位`
+          : valid ? '' : ' · 超出店内范围，松手会贴回墙边';
+        tip.textContent = `${fixture.name} · 距左墙 ${live.left.toFixed(2)} m · 距入口 ${live.front.toFixed(2)} m${hint}`;
+        tip.hidden = false;
+        requestDraw();
+      }
+      return;
+    }
+    if (drag?.id!==event.pointerId) {
+      // 编辑模式下悬停在构件上给抓手光标，方便判断能不能拖。
+      if (edit.active && !drag) {
+        const now = performance.now();
+        if (now - hoverAt > 100) {
+          hoverAt = now;
+          const picked = pickFixture(event.clientX, event.clientY);
+          surface.style.cursor = picked ? 'grab' : 'default';
+          setHover(picked);
+        }
+      }
+      return;
+    }
     const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
     if (!drag.moved && Math.hypot(dx,dy)<4) return;
     if (drag.pan || event.shiftKey) {
@@ -908,8 +2294,93 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     requestDraw();
   });
   surface.addEventListener('pointerup',event=>{
+    if (dragFixture?.id === event.pointerId) {
+      const {moved, fixture, before: historyBefore, origin, lastValid, members, set, origins} = dragFixture;
+      dragFixture = null;
+      surface.style.cursor = '';
+      drawGuides();
+      tip.hidden = true;
+      controls.update({dragMeasure: []});
+      if (moved && members.length > 1) {
+        // 整组落位：逐个吸附网格，任一件放不下就整组保持当前（已是最远合法位置）。
+        // 整组保持形状：用主选件算出一次吸附位移，整组一起搬。
+        const anchorNow = {x: fixture.x + fixture.w / 2, y: fixture.y + fixture.d / 2};
+        const snapOffset = {
+          x: Math.round(anchorNow.x / SNAP_X) * SNAP_X - anchorNow.x,
+          y: Math.round(anchorNow.y / SNAP_Y) * SNAP_Y - anchorNow.y,
+        };
+        const fitsSnap = members.every(f => isFreeCenter(
+          f, f.x + f.w / 2 + snapOffset.x, f.y + f.d / 2 + snapOffset.y, set,
+        ));
+        if (fitsSnap && (Math.abs(snapOffset.x) > 1e-6 || Math.abs(snapOffset.y) > 1e-6)) {
+          for (const f of members) {
+            placeFixtureRaw(f, f.x + f.w / 2 + snapOffset.x, f.y + f.d / 2 + snapOffset.y);
+          }
+        }
+        const movedGroup = members.some(f => {
+          const o = origins.get(f);
+          return o && (Math.abs(f.x + f.w / 2 - o.x) > mmToUnitsX(5)
+            || Math.abs(f.y + f.d / 2 - o.y) > mmToUnitsY(5));
+        });
+        if (movedGroup) pushHistory(historyBefore);
+        publishFixtures();
+        controls.update({message: movedGroup ? `已移动 ${members.length} 件。` : ''});
+        setSelectionTint(true);
+        requestDraw();
+        return;
+      }
+      if (moved) {
+        // 松手吸附到 10 mm 网格，并确保最终位置在店内。
+        let point = clampCenter(fixture, fixture.x + fixture.w / 2, fixture.y + fixture.d / 2);
+        let cx = Math.round(point.x / SNAP_X) * SNAP_X;
+        let cy = Math.round(point.y / SNAP_Y) * SNAP_Y;
+        let ok = setFixtureCenter(fixture, cx, cy);
+        if (!ok) {
+          // 压在别的柜子上或出界：贴着障碍停下，而不是留一个重叠结果。
+          const blockedBy = lastBlocker;
+          const from = isFreeCenter(fixture, lastValid.x, lastValid.y) ? lastValid : origin;
+          const stop = slideUntilContact(fixture, from, {x: cx, y: cy});
+          point = clampCenter(fixture, stop.x, stop.y);
+          const snapped = {
+            x: Math.round(point.x / SNAP_X) * SNAP_X,
+            y: Math.round(point.y / SNAP_Y) * SNAP_Y,
+          };
+          // 吸附可能把柜子又推进误差区，放不下就退回未吸附的贴合点。
+          if (isFreeCenter(fixture, snapped.x, snapped.y)) {
+            cx = snapped.x;
+            cy = snapped.y;
+          } else {
+            cx = point.x;
+            cy = point.y;
+          }
+          setFixtureCenter(fixture, cx, cy);
+          controls.update({message: blockedBy
+            ? `已贴住「${blockedBy.name}」停下。`
+            : '已经贴到墙边。'});
+        } else {
+          controls.update({message: ''});
+        }
+        setSelectionTint(true);
+        // 位置真的变了才记一步撤销，回退到原位的拖动不占历史。
+        const moved2 = Math.abs(fixture.x + fixture.w / 2 - origin.x) > mmToUnitsX(5)
+          || Math.abs(fixture.y + fixture.d / 2 - origin.y) > mmToUnitsY(5);
+        if (moved2) pushHistory(historyBefore);
+        publishFixtures();
+        requestDraw();
+        // 落位后在提示条回显一次，避免"拖完不知道放哪了"。
+        const placed = summarize(fixture);
+        tip.textContent = `${fixture.name} 已落位 · 距左墙 ${placed.left.toFixed(2)} m · 距入口 ${placed.front.toFixed(2)} m`;
+        tip.hidden = false;
+        clearTimeout(tipTimer);
+        tipTimer = setTimeout(() => { tip.hidden = true; }, 1800);
+      }
+      // 单击构件（未拖动）保持选中；取消选择交给"点空白"的相机分支。
+      return;
+    }
     if (drag?.id!==event.pointerId) return;
-    if (!drag.moved && !previewComponent) {
+    if (!drag.moved && !previewComponent && edit.active) {
+      selectFixture(null);
+    } else if (!drag.moved && !previewComponent) {
       const rect=surface.getBoundingClientRect();
       const cursor=new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
       const ray=new THREE.Raycaster();
@@ -921,6 +2392,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     endDrag(event);
   });
   function endDrag(event) {
+    if (dragFixture?.id === event.pointerId) dragFixture = null;
     if (drag?.id!==event.pointerId) return;
     const moved = drag.moved;
     drag = null;
@@ -929,6 +2401,118 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
       requestDraw();
     }
   }
+  // 快捷键：Ctrl/Cmd+Z 撤销，Shift+Z 或 Y 重做；方向键 5 cm、Shift 1 cm；Esc 取消；Delete 移出。
+  let nudgeHistoryAt = 0;
+  addEventListener('keydown', event => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)) return;
+    const meta = event.metaKey || event.ctrlKey;
+    if (meta && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      if (event.shiftKey) controls.actions.redo();
+      else controls.actions.undo();
+      return;
+    }
+    if (meta && event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      controls.actions.redo();
+      return;
+    }
+    if (meta && event.key.toLowerCase() === 'd') {
+      if (!edit.active || !edit.selected) return;
+      event.preventDefault();
+      controls.actions.duplicateFixture(edit.selected.id);
+      return;
+    }
+    if (!meta && (event.key === 'f' || event.key === 'F') && edit.active && edit.selected) {
+      event.preventDefault();
+      controls.actions.focusFixture(edit.selected.id);
+      return;
+    }
+    if (!edit.active || !edit.selected) return;
+    const stepX = event.shiftKey ? NUDGE_FINE_X : NUDGE_X;
+    const stepY = event.shiftKey ? NUDGE_FINE_Y : NUDGE_Y;
+    const moves = {
+      ArrowLeft: [-stepX, 0], ArrowRight: [stepX, 0],
+      ArrowUp: [0, -stepY], ArrowDown: [0, stepY],
+    };
+    if (moves[event.key]) {
+      event.preventDefault();
+      const f = edit.selected;
+      const [dx, dy] = moves[event.key];
+      const now = performance.now();
+      // 多选时整组微调，保持相对关系。
+      if (selection.size > 1) {
+        if (now - nudgeHistoryAt > 600) {
+          pushHistory();
+          nudgeHistoryAt = now;
+        }
+        const applied = moveGroupBy([...selection], dx, dy);
+        if (!applied) {
+          controls.update({message: '这个方向放不下整组。'});
+          requestDraw();
+          return;
+        }
+        setSelectionTint(true);
+        publishFixtures();
+        controls.update({selectedFixture: summarize(f), message: ''});
+        requestDraw();
+        return;
+      }
+      if (now - nudgeHistoryAt > 600) {
+        pushHistory();
+        nudgeHistoryAt = now;
+      }
+      const previous = {x: f.x + f.w / 2, y: f.y + f.d / 2};
+      const ok = setFixtureCenter(f, previous.x + dx, previous.y + dy);
+      if (!ok) {
+        const blockedBy = lastBlocker;
+        setFixtureCenter(f, previous.x, previous.y);
+        setSelectionTint(true);
+        controls.update({message: blockedBy
+          ? `「${blockedBy.name}」挡住了这个方向。`
+          : '已经贴到墙边，这个方向放不下。'});
+        requestDraw();
+        return;
+      }
+      controls.update({selectedFixture: summarize(f), message: ''});
+      publishFixtures();
+      requestDraw();
+      return;
+    }
+    if (event.key === 'Escape') {
+      // 拖动中先取消这次拖动（回到起点），再按一次才取消选择。
+      if (dragFixture) {
+        const {fixture, before: historyBefore, moved} = dragFixture;
+        dragFixture = null;
+        surface.style.cursor = '';
+        drawGuides();
+        tip.hidden = true;
+        controls.update({dragMeasure: []});
+        const saved = historyBefore.find(item => item.id === fixture.id);
+        if (saved) placeFixtureRaw(fixture, saved.x + fixture.w / 2, saved.y + fixture.d / 2);
+        setSelectionTint(true);
+        publishFixtures(false);
+        controls.update({message: moved ? '已取消这次拖动。' : ''});
+        requestDraw();
+        return;
+      }
+      selectFixture(null);
+      return;
+    }
+    if (event.key === '[' || event.key === ']') {
+      event.preventDefault();
+      const delta = event.key === '[' ? -1 : 1;
+      const step = event.shiftKey ? 15 : 1;
+      const f = edit.selected;
+      controls.actions.setFixtureAngle(f.id, (Number(f.rot) || 0) + delta * step);
+      return;
+    }
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      if (selection.size > 1) controls.actions.deleteSelection();
+      else controls.actions.deleteFixture(edit.selected.id);
+    }
+  });
   surface.addEventListener('pointercancel',endDrag);
   surface.addEventListener('lostpointercapture',endDrag);
   function zoomBy(factor,fromWheel=false) {

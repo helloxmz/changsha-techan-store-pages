@@ -1,6 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {listStores, readDraft, discardDraft, publishDatabase} from '../数据/读取数据.js';
+import './home.css';
+import './dev-guard.js';
 
 function StorePreview({name, directory}) {
   return <iframe className="store-preview" loading="lazy"
@@ -89,6 +91,7 @@ function Home() {
             <nav aria-labelledby={'store-' + index}>
               <a href={directory + '平面.html'}>平面设计 <span aria-hidden="true">→</span></a>
               <a className="model" href={directory + '模型.html'}>完整 3D 模型 <span aria-hidden="true">→</span></a>
+              <a className="edit" href={directory + '模型.html?edit'}>编辑 3D 布局 <span aria-hidden="true">→</span></a>
             </nav>
           </div>
         </article>;

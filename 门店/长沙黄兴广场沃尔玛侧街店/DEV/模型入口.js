@@ -1,18 +1,28 @@
 import {mountModelPage} from '../../../src/ModelPage.jsx';
 import {loadDesign, showDataError, openPreferences} from '../../../数据/读取数据.js';
 
-const controls = mountModelPage(document.getElementById('app'));
+const storeName = decodeURIComponent(location.pathname.split('/').at(-2));
 const params = new URLSearchParams(location.search);
 const embedded = params.has('store-preview') || params.has('component-preview');
+const controls = mountModelPage(document.getElementById('app'), {
+  storeName,
+  editing: params.has('edit') && !embedded,
+});
+// 开发环境暴露控制器，便于自动化测试拖动与保存。
+if (import.meta.env.DEV) window.__storeEditor = controls;
 
 async function startModel() {
   let design;
   try {
-    design = await loadDesign(decodeURIComponent(location.pathname.split('/').at(-2)));
+    design = await loadDesign(storeName);
   } catch (error) {
     showDataError(error);
     return;
   }
+  controls.update({
+    catalog: design.componentCatalog.map(({id, name, width_m, depth_m, height_m, kind, category}) =>
+      ({id, name, width_m, depth_m, height_m, kind, category})),
+  });
 
   let renderer;
   let message = '无法加载 3D 模型脚本。请刷新页面重试。';

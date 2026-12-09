@@ -45,6 +45,16 @@ export async function loadDesign(storeName) {
     let componentCatalog = rows(database, 'SELECT data FROM components ORDER BY position')
       .map(([data]) => JSON.parse(data));
     let finishPresets = readFinishPresets(database);
+    let draftFixtures = null;
+    let draftUsage = null;
+    const readUsage = source => {
+      const usage = {};
+      for (const [id, store, placements] of rows(source,
+        'SELECT component_id, store, placements FROM component_usage ORDER BY rowid')) {
+        (usage[id] ??= {})[store] = JSON.parse(placements);
+      }
+      return usage;
+    };
     const draft = readDraft();
     if (draft?.base === base64(loadedBytes)) {
       const SQL = await sqlite;
@@ -56,20 +66,24 @@ export async function loadDesign(storeName) {
         }
         const draftPresets = readFinishPresets(draftDatabase);
         if (draftPresets.length) finishPresets = draftPresets;
+        if (storeName) {
+          draftFixtures = rows(draftDatabase,
+            'SELECT data FROM fixtures WHERE store = ? ORDER BY position', [storeName])
+            .map(([data]) => JSON.parse(data));
+        }
+        draftUsage = readUsage(draftDatabase);
       } finally {
         draftDatabase.close();
       }
     }
     const componentUsage = {};
-    for (const [id, store, placements] of rows(database,
-      'SELECT component_id, store, placements FROM component_usage ORDER BY rowid')) {
-      (componentUsage[id] ??= {})[store] = JSON.parse(placements);
-    }
+    Object.assign(componentUsage, readUsage(database));
+    if (draftUsage) Object.assign(componentUsage, draftUsage);
     let storeData;
     if (storeName) {
       const [[layout]] = rows(database, 'SELECT layout FROM stores WHERE name = ?', [storeName]);
       storeData = JSON.parse(layout);
-      storeData.fixtures = rows(database,
+      storeData.fixtures = draftFixtures ?? rows(database,
         'SELECT data FROM fixtures WHERE store = ? ORDER BY position', [storeName])
         .map(([data]) => JSON.parse(data));
     }
@@ -138,6 +152,37 @@ export function saveComponentDraft(id, style) {
     database.run("UPDATE components SET data = json_set(data, '$.style', json(?)) WHERE id = ?",
       [JSON.stringify(style), id]);
     if (database.getRowsModified() !== 1) throw new Error('数据库里找不到该组件。');
+  });
+}
+
+export function saveFixturesDraft(store, fixtures) {
+  return updateDraft(database => {
+    database.run('DELETE FROM fixtures WHERE store = ?', [store]);
+    const statement = database.prepare('INSERT INTO fixtures (store, position, data) VALUES (?, ?, ?)');
+    try {
+      fixtures.forEach((fixture, index) => statement.run([store, index, JSON.stringify(fixture)]));
+    } finally {
+      statement.free();
+    }
+    // 组件用量随摆放一起更新，组件库里的“用在哪些门店”才是准的。
+    const known = new Set(rows(database, 'SELECT id FROM components').map(([id]) => id));
+    const byComponent = new Map();
+    for (const fixture of fixtures) {
+      const componentId = fixture.componentId;
+      if (!componentId || !known.has(componentId)) continue;
+      const names = byComponent.get(componentId) ?? [];
+      names.push(fixture.name ?? fixture.id);
+      byComponent.set(componentId, names);
+    }
+    database.run('DELETE FROM component_usage WHERE store = ?', [store]);
+    const usage = database.prepare('INSERT INTO component_usage (component_id, store, placements) VALUES (?, ?, ?)');
+    try {
+      for (const [componentId, names] of byComponent) {
+        usage.run([componentId, store, JSON.stringify(names)]);
+      }
+    } finally {
+      usage.free();
+    }
   });
 }
 
