@@ -98,7 +98,9 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 整组拖动时另画整组包围框（4 条贴地细条）；单件中心点标记会被柜体自身遮住，所以落点用轮廓而不是点。
 - 复用：编辑器可导出/导入布局 JSON（`{store, version, fixtures:[{componentId,left,front,rot}]}`），导入按组件 ID 重建，原位置被占用时落到附近空位——这是跨门店复用同一套摆位的机制。
 - 多门店：门店名一律取 `state.storeName`（来自 URL 路径），页面标题随之更新。门店专属外观已进数据：`layout.shopTitle`（text / glyphWidth / gap / color）与 `layout.storage`（wallHeight / curtainHeight），缺省时回退到原值。
-- 门店专属几何只剩少量未数据化项（门头墙垛厚度、招牌边框等仍写在共享渲染器里）；新增门店若要不同结构，先把它参数化进 `layout`，不要复制渲染器——每个门店目录带一份 2422 行副本正是这次重构要消除的问题。
+- 招牌与小仓库已各自成组件：`渲染/门店/结构/招牌.js`（门头墙垛 + 招牌板 + 文字画布 + 品牌 logo 落点）与 `渲染/门店/结构/小仓库.js`（地坪 + 三面墙 + 顶杆 + 布帘）。尺寸、标高、配色全部取自 `layout.sign` 与 `layout.storage`，缺省回退到原值；实测改宽高后招牌与布帘按比例变化。
+- 组件之间只通过参数交换：招牌把 `signArt / signTexture / signPixelsPerMeter / titleStart` 交给场景画品牌 logo，小仓库把 `storageFront / storageWallHeight` 交给左墙分段。新增结构照此办理，不要把场景闭包直接带进模块。
+- 新增门店若要不同结构，先把它参数化进 `layout`，不要复制渲染器——每个门店目录带一份 2422 行副本正是这次重构要消除的问题。
 - 保存：写入 SQLite 草稿的 `fixtures`，并重建该门店的 `component_usage`；发布仍在首页完成。
 - 落盘：草稿只在浏览器 `localStorage`（键 `changsha-store:database-draft`），**不会自动改项目里的 sqlite**。本地开发可用编辑器里的「写入项目数据库」，经 Vite 中间件 `POST /__write-database` 写回 `数据/门店设计.sqlite`（仅 `apply: 'serve'`，校验 SQLite 魔数与最小体积）；生产构建没有这条通道。写回前会先固化当前布局，避免把旧草稿写进文件。
 - 验收：`npm run build` 加 `./测试/回归/运行.sh`（八套断言：交互七套 + 页面冒烟，见 `测试/回归/README.md`）。改动选中、拖动或碰撞代码后必须全套重跑——这类重构曾三次误删依赖函数（`setSelectionTint`、`alignToGuides`、`lastBlocker`），导致选中与拖动整体失效，而构建始终通过。

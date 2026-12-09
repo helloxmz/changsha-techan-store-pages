@@ -8,6 +8,8 @@ import {createLayoutGeometry} from './门店布局计算.js';
 import {createLayoutMath} from './编辑器/布局计算.js';
 import {createFixtureStore} from './编辑器/落盘.js';
 import {createIndicatorLayer} from './编辑器/指示.js';
+import {createStorage} from './结构/小仓库.js';
+import {createShopSign} from './结构/招牌.js';
 import {mountModelCanvas} from '../../src/components/ModelCanvas.jsx';
 
 export function renderStoreModel({controls, THREE, renderer, backend, loadEnhancedRendering, storeData, componentCatalog, finishPresets, modelPreferences}) {
@@ -201,13 +203,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     parent.add(sprite);
   }
   slab(storeData.footprint,[], -.13,.13,'#e8e2d3').receiveShadow = true;
-  const storage = fixture('storage');
-  const {x:storageX,y:storageY,w:storageWidth,d:storageDepth} = storage;
-  const partitionX = storageX+storageWidth;
-  const storageFront = storageY+storageDepth;
-  const partitionThickness = storeData.partitionThickness;
   const {x:entryX,y:entryY,w:entryWidth,d:entryDepth} = storeData.storefront;
-  block(storageX,storageY,storageWidth,storageDepth,0,.012,'#ddd0b7');
   block(entryX,entryY,entryWidth,entryDepth,-.09,.08,'#c4c7b8');
   const [rearLeft,rearRight,frontRight,frontLeft,step,streetLeft] = storeData.footprint;
   const interiorWidth = rearRight[0]-rearLeft[0];
@@ -221,80 +217,13 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   ];
   for (const wall of walls) block(...wall,0,.32,'#efe5d5');
   const storageSpec = storeData.storage ?? {};
-  const storageWallHeight = storageSpec.wallHeight ?? 2.40;
-  const storageWallColor = '#e5d5bb';
-  const storageInfo = '小仓库 · 2.00 × 1.50 m。剖切图墙高暂按 2.40 m 示意。';
-  for (const wall of [[storageX-10,storageY,10,storageDepth],[storageX,storageY-10,storageWidth+partitionThickness,10]]) {
-    block(...wall,.32,storageWallHeight-.32,storageWallColor,scene,storageInfo);
-  }
-  block(partitionX,storageY,partitionThickness,storageDepth,0,storageWallHeight,storageWallColor,scene,storageInfo);
-  const curtainInfo = '小仓库 · 朝收银台一侧为整幅灰松绿布帘。';
-  const curtainHeight = storageSpec.curtainHeight ?? 2.28;
-  const curtainWidth = storageWidth/storeData.scale.x;
-  const curtain = new THREE.PlaneGeometry(curtainWidth,curtainHeight,96,1);
-  const curtainVertices = curtain.attributes.position;
-  for (let i=0; i<curtainVertices.count; i++) {
-    curtainVertices.setZ(i,.023*Math.sin(curtainVertices.getX(i)*Math.PI*24/curtainWidth));
-  }
-  curtain.computeVertexNormals();
-  const curtainMaterial = color('#536b5d');
-  curtainMaterial.side = THREE.DoubleSide;
-  const curtainPanel = mesh(curtain,curtainMaterial,scene,curtainInfo);
-  curtainPanel.position.set(X(storageX+storageWidth/2),.035+curtainHeight/2,Z(storageFront));
-  block(storageX,storageFront-3,storageWidth,6,2.315,.025,'#594a3c',scene,curtainInfo);
-  const entryWallInfo = '门头两侧米白墙垛，墙垛宽度暂按模型示意。';
-  block(166,2144,30,54,0,3.15,'#efe5d5',scene,entryWallInfo);
-  block(1058,2144,30,54,0,3.15,'#efe5d5',scene,entryWallInfo);
-  const signWidth = 3.80;
-  const signHeight = 1.50;
-  const signBottom = 3.15;
-  const signCenter = 627;
-  const signPlanWidth = signWidth*968/3.8;
-  const signInfo = '临街招牌 · 门头上方居中，招牌横长 3.80 m、竖高 1.50 m，「长沙特产」单字字形高 1.00 m，四字字宽合计 2.50 m，相邻字距 0.12 m。安装标高为示意。';
-  block(signCenter-signPlanWidth/2,2177,signPlanWidth,21,signBottom,signHeight,'#193b30',scene,signInfo);
-  const signCanvas = document.createElement('canvas');
-  const signPixelsPerMeter = 512;
-  signCanvas.width = Math.round(signWidth*signPixelsPerMeter);
-  signCanvas.height = Math.round(signHeight*signPixelsPerMeter);
-  const signArt = signCanvas.getContext('2d');
-  signArt.fillStyle = '#193b30';
-  signArt.fillRect(0,0,signCanvas.width,signCanvas.height);
-  signArt.strokeStyle = '#ad946c';
-  signArt.lineWidth = 3;
-  const borderInset = 25;
-  signArt.strokeRect(borderInset,borderInset,signCanvas.width-2*borderInset,signCanvas.height-2*borderInset);
-  signArt.textBaseline = 'middle';
-  signArt.textAlign = 'left';
-  const shopTitle = storeData.shopTitle ?? {};
-  signArt.fillStyle = shopTitle.color ?? '#efe5d5';
-  signArt.font = '700 308px "Songti SC", "Noto Serif CJK SC", "SimSun", serif';
-  const titleCharacters = Array.from(shopTitle.text ?? '长沙特产', character => {
-    const metrics = signArt.measureText(character);
-    return {character,left:metrics.actualBoundingBoxLeft,
-      width:metrics.actualBoundingBoxLeft+metrics.actualBoundingBoxRight,
-      ascent:metrics.actualBoundingBoxAscent,descent:metrics.actualBoundingBoxDescent};
-  });
-  const titleGlyphWidth = (shopTitle.glyphWidth ?? 2.50)*signPixelsPerMeter;
-  const titleGap = (shopTitle.gap ?? .12)*signPixelsPerMeter;
-  const titleInkWidth = titleCharacters.reduce((total,{width})=>total+width,0);
-  const titleScale = titleGlyphWidth/titleInkWidth;
-  const titleWidth = titleGlyphWidth+titleGap*(titleCharacters.length-1);
-  const titleStart = (signCanvas.width-titleWidth)/2;
-  let titleX = titleStart;
-  for (const {character,left,width,ascent,descent} of titleCharacters) {
-    const heightScale = signPixelsPerMeter/(ascent+descent);
-    signArt.save();
-    signArt.translate(titleX,signCanvas.height/2+.07*signPixelsPerMeter+(ascent-descent)*heightScale/2);
-    signArt.scale(titleScale,heightScale);
-    signArt.fillText(character,left,0);
-    signArt.restore();
-    titleX += width*titleScale+titleGap;
-  }
-  const signTexture = new THREE.CanvasTexture(signCanvas);
-  signTexture.colorSpace = THREE.SRGBColorSpace;
-  const signFace = mesh(new THREE.PlaneGeometry(signWidth,signHeight),
-    new THREE.MeshBasicMaterial({map:signTexture}),scene,signInfo);
-  signFace.position.set(X(signCenter),signBottom+signHeight/2,Z(2198)+.003);
+
+  // 小仓库与临街招牌各自成组件，几何与配色走 layout.storage / layout.sign
+  const storage = createStorage({THREE, scene, storeData, X, Z, block, mesh, color, fixture});
+  const {storageFront, storageWallHeight} = storage;
+  const shopSign = createShopSign({THREE, scene, storeData, X, Z, block, mesh});
+  const {signArt, signTexture, signPixelsPerMeter, titleStart} = shopSign;
+
   let drawCoolerLogo;
   const {drawChangshaWall, wallDisplayLogos} = createWallDrawer({THREE, X, Z, scene, storeData, mesh, color});
   const brandLogo = new Image();
