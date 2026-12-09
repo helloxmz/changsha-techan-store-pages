@@ -12,7 +12,7 @@ import {createStorage} from './结构/小仓库';
 import {createShopSign} from './结构/招牌';
 import {mountModelCanvas} from '../../../src/components/ModelCanvas';
 
-import type {ComponentRecord, ModelControls, StoreData} from '../../types';
+import type {ComponentRecord, Fixture, ModelControls, ModelState, StoreData} from '../../types';
 
 export interface RenderStoreModelOptions {
   controls: ModelControls;
@@ -232,7 +232,7 @@ export function renderStoreModel({
     [rearLeft[0],rearLeft[1]-10,interiorWidth,10],
     [streetLeft[0],streetLeft[1],step[0]-streetLeft[0],9],
   ];
-  for (const wall of walls) block(...wall,0,.32,'#efe5d5');
+  for (const wall of walls) block(...(wall as [number, number, number, number]), 0, .32, '#efe5d5');
 
   // 小仓库与临街招牌各自成组件，几何与配色走 layout.storage / layout.sign
   const storage = createStorage({THREE, scene, storeData, X, Z, block, mesh, color, fixture});
@@ -335,7 +335,9 @@ export function renderStoreModel({
     }
   }
 
-  function displayShelves(x,y,w,d,left,parent,detail,{slanted=false,columns=1,openBottom=0,grid}={}) {
+  interface ShelvesOptions {slanted?: boolean; columns?: number; openBottom?: number; grid?: boolean; [key: string]: any}
+  function displayShelves(x: number, y: number, w: number, d: number, left: boolean, parent: any, detail?: string,
+    {slanted = false, columns = 1, openBottom = 0, grid = false}: ShelvesOptions = {}) {
     const back = left ? x : x+w-5;
     const backPanel = block(back,y,5,d,lowerHeight,upperHeight,wood,parent,detail);
     cabinetFinishRoles.set(backPanel.material, "displayBack");
@@ -1016,7 +1018,7 @@ export function renderStoreModel({
 
   // 只有组件库构件可编辑；门头、小仓库、岛台属于门店专属结构。
   function publishFixtures(markDirty = true) {
-    const patch = {
+    const patch: Partial<ModelState> = {
       fixtures: storeData.fixtures.filter(f => !f.removed && fixtureGroups.has(f)).map(summarize),
       selectionGap: selectionGap(),
     };
@@ -1026,8 +1028,8 @@ export function renderStoreModel({
   }
 
   // 撤销/重做：只记录摆放状态，网格对象不重建，恢复时改回变换与显隐即可。
-  const history = [];
-  const future = [];
+  const history: ReturnType<typeof fixtureSnapshot>[] = [];
+  const future: ReturnType<typeof fixtureSnapshot>[] = [];
   function fixtureSnapshot() {
     return storeData.fixtures.map(f => ({
       id: f.id, x: f.x, y: f.y, rot: Number(f.rot) || 0, removed: Boolean(f.removed),
@@ -1036,13 +1038,13 @@ export function renderStoreModel({
   function syncHistoryState() {
     controls.update({canUndo: history.length > 0, canRedo: future.length > 0});
   }
-  function pushHistory(snapshot) {
+  function pushHistory(snapshot?: ReturnType<typeof fixtureSnapshot>) {
     history.push(snapshot ?? fixtureSnapshot());
     if (history.length > 60) history.shift();
     future.length = 0;
     syncHistoryState();
   }
-  function restoreSnapshot(snapshot) {
+  function restoreSnapshot(snapshot: ReturnType<typeof fixtureSnapshot>) {
     const saved = new Map(snapshot.map(item => [item.id, item]));
     for (const f of storeData.fixtures) {
       const group = fixtureGroups.get(f);
@@ -1093,7 +1095,7 @@ export function renderStoreModel({
   }
 
   // 多选：selection 是集合，edit.selected 是"主选件"（面板与包围盒用）。
-  const selection = new Set();
+  const selection = new Set<Fixture>();
   let highlighted = [];
   let highlightKey = '';
   function applyHighlight() {

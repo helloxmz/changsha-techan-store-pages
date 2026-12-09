@@ -91,7 +91,7 @@ export function createLayoutMath({
   }
 
   // 平面相交 + 垂直区间相交才算重叠；ignore 用于整组拖动时忽略同组成员。
-  function findBlocker(f, cx, cy, ignore) {
+  function findBlocker(f: Fixture, cx: number, cy: number, ignore?: Set<Fixture>) {
     if (f.collision === false) return null;
     const a = planBox(f, cx, cy);
     const rangeA = verticalRange(f);

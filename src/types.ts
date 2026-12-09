@@ -170,7 +170,7 @@ export interface ModelState {
   selectedFixture: FixtureSummary | null;
   selectedIds: string[];
   selectedCount: number;
-  selectionGap: {horizontal: number; vertical: number; stacked?: boolean} | null;
+  selectionGap: {x: number; y: number; stacked: boolean} | null;
   autosaveAt: number;
   dragMeasure: {x: number; y: number; text: string; tone: string; side: string}[];
   canUndo: boolean;
