@@ -28,7 +28,7 @@ async function startModel() {
   let message = '无法加载 3D 模型脚本。请刷新页面重试。';
   try {
     const {THREE, createRenderer, loadEnhancedRendering} = await import('../../../渲染/浏览器入口.js');
-    const {renderStoreModel} = await import('./店铺场景.js');
+    const {renderStoreModel} = await import('../../../渲染/门店/店铺场景.js');
     const modelPreferences = embedded ? {} : await openPreferences().catch(error => {
       console.warn('无法读取模型偏好，使用默认设置。', error);
       return {};

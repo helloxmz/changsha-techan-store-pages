@@ -1,15 +1,14 @@
-import {finishRoles, finishFields} from '../../../数据/配色方案.js';
-import {saveFixturesDraft} from '../../../数据/读取数据.js';
-import {createFixtureResolver} from '../../../组件库/解析组件.js';
-import {createCatalogDrawer} from '../../../组件库/绘制柜体.js';
-import {createMachineDrawer} from '../../../组件库/绘制设备.js';
-import {createWallDrawer} from '../../../组件库/绘制长沙墙面.js';
-import {createCatalogAppearance} from '../../../组件库/模型样式.js';
-import {createLayoutGeometry} from './布局计算.js';
+import {finishRoles, finishFields} from '../../数据/配色方案.js';
+import {createFixtureResolver} from '../../组件库/解析组件.js';
+import {createCatalogDrawer} from '../../组件库/绘制柜体.js';
+import {createMachineDrawer} from '../../组件库/绘制设备.js';
+import {createWallDrawer} from '../../组件库/绘制长沙墙面.js';
+import {createCatalogAppearance} from '../../组件库/模型样式.js';
+import {createLayoutGeometry} from './门店布局计算.js';
 import {createLayoutMath} from './编辑器/布局计算.js';
 import {createFixtureStore} from './编辑器/落盘.js';
 import {createIndicatorLayer} from './编辑器/指示.js';
-import {mountModelCanvas} from '../../../src/components/ModelCanvas.jsx';
+import {mountModelCanvas} from '../../src/components/ModelCanvas.jsx';
 
 export function renderStoreModel({controls, THREE, renderer, backend, loadEnhancedRendering, storeData, componentCatalog, finishPresets, modelPreferences}) {
   const resolveFixture = createFixtureResolver(componentCatalog);
@@ -221,7 +220,8 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     [streetLeft[0],streetLeft[1],step[0]-streetLeft[0],9],
   ];
   for (const wall of walls) block(...wall,0,.32,'#efe5d5');
-  const storageWallHeight = 2.40;
+  const storageSpec = storeData.storage ?? {};
+  const storageWallHeight = storageSpec.wallHeight ?? 2.40;
   const storageWallColor = '#e5d5bb';
   const storageInfo = '小仓库 · 2.00 × 1.50 m。剖切图墙高暂按 2.40 m 示意。';
   for (const wall of [[storageX-10,storageY,10,storageDepth],[storageX,storageY-10,storageWidth+partitionThickness,10]]) {
@@ -229,7 +229,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   }
   block(partitionX,storageY,partitionThickness,storageDepth,0,storageWallHeight,storageWallColor,scene,storageInfo);
   const curtainInfo = '小仓库 · 朝收银台一侧为整幅灰松绿布帘。';
-  const curtainHeight = 2.28;
+  const curtainHeight = storageSpec.curtainHeight ?? 2.28;
   const curtainWidth = storageWidth/storeData.scale.x;
   const curtain = new THREE.PlaneGeometry(curtainWidth,curtainHeight,96,1);
   const curtainVertices = curtain.attributes.position;
@@ -265,16 +265,17 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   signArt.strokeRect(borderInset,borderInset,signCanvas.width-2*borderInset,signCanvas.height-2*borderInset);
   signArt.textBaseline = 'middle';
   signArt.textAlign = 'left';
-  signArt.fillStyle = '#efe5d5';
+  const shopTitle = storeData.shopTitle ?? {};
+  signArt.fillStyle = shopTitle.color ?? '#efe5d5';
   signArt.font = '700 308px "Songti SC", "Noto Serif CJK SC", "SimSun", serif';
-  const titleCharacters = Array.from('长沙特产', character => {
+  const titleCharacters = Array.from(shopTitle.text ?? '长沙特产', character => {
     const metrics = signArt.measureText(character);
     return {character,left:metrics.actualBoundingBoxLeft,
       width:metrics.actualBoundingBoxLeft+metrics.actualBoundingBoxRight,
       ascent:metrics.actualBoundingBoxAscent,descent:metrics.actualBoundingBoxDescent};
   });
-  const titleGlyphWidth = 2.50*signPixelsPerMeter;
-  const titleGap = .12*signPixelsPerMeter;
+  const titleGlyphWidth = (shopTitle.glyphWidth ?? 2.50)*signPixelsPerMeter;
+  const titleGap = (shopTitle.gap ?? .12)*signPixelsPerMeter;
   const titleInkWidth = titleCharacters.reduce((total,{width})=>total+width,0);
   const titleScale = titleGlyphWidth/titleInkWidth;
   const titleWidth = titleGlyphWidth+titleGap*(titleCharacters.length-1);
@@ -933,7 +934,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     renderer.render(getPreviewScene() ?? scene, camera);
   }
   controls.actions.captureAnchors = async () => {
-    const {captureSpatialAnchors} = await import('../../../渲染/空间锚点.js');
+    const {captureSpatialAnchors} = await import('../空间锚点.js');
     if (disposed || !advanceModelFrame || !host.clientWidth || !host.clientHeight) {
       throw new Error('三维画布尚未就绪。');
     }
