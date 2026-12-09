@@ -1,5 +1,5 @@
 import {mountModelPage} from '../pages/ModelPage.jsx';
-import {loadDesign, showDataError, openPreferences} from '../../数据/读取数据.js';
+import {loadDesign, showDataError, openPreferences} from '../data/读取数据.js';
 
 const params = new URLSearchParams(location.search);
 // 单入口：门店来自 ?store=；路径回退兼容旧链接。

@@ -1,6 +1,6 @@
 import {useState} from 'react';
-import {saveFinishPresetDraft} from '../../../数据/读取数据.js';
-import {validateFinishPreset} from '../../../数据/配色方案.js';
+import {saveFinishPresetDraft} from '../../data/读取数据.js';
+import {validateFinishPreset} from '../../data/配色方案.js';
 
 export function FinishPresetEditor({controls, state}) {
   const [pending, setPending] = useState(null);

@@ -99,7 +99,7 @@ function readFinishPresets(database) {
 }
 
 const githubFile = 'https://api.github.com/repos/helloxmz/changsha-techan-store-pages/contents/'
-  + ['数据', '门店设计.sqlite'].map(encodeURIComponent).join('/');
+  + ['src', 'data', '门店设计.sqlite'].map(encodeURIComponent).join('/');
 
 function base64(bytes) {
   let binary = '';
@@ -196,7 +196,7 @@ export function saveFinishPresetDraft(value) {
   });
 }
 
-// 仅本地开发服务器可用：把当前草稿写回 数据/门店设计.sqlite。
+// 仅本地开发服务器可用：把当前草稿写回 src/data/门店设计.sqlite。
 export async function writeDatabaseFile() {
   if (!import.meta.env.DEV) throw new Error('只有本地开发服务器支持写入项目数据库。');
   const draft = readDraft();

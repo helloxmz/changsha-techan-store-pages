@@ -1,4 +1,4 @@
-import {finishRoles, finishFields} from '../../../数据/配色方案.js';
+import {finishRoles, finishFields} from '../../data/配色方案.js';
 import {createFixtureResolver} from '../../domain/components/解析组件.js';
 import {createCatalogDrawer} from '../../domain/components/绘制柜体.js';
 import {createMachineDrawer} from '../../domain/components/绘制设备.js';

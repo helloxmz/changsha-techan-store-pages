@@ -1,5 +1,5 @@
 import {mountPlanPage} from '../pages/PlanPage.jsx';
-import {loadDesign, showDataError} from '../../数据/读取数据.js';
+import {loadDesign, showDataError} from '../data/读取数据.js';
 import {renderPlan} from '../render/门店/平面绘制.js';
 
 mountPlanPage(document.getElementById('app'));
