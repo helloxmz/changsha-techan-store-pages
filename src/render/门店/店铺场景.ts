@@ -8,8 +8,10 @@ import {createLayoutGeometry} from './门店布局计算';
 import {createLayoutMath} from './编辑器/布局计算';
 import {createFixtureStore} from './编辑器/落盘';
 import {createIndicatorLayer} from './编辑器/指示';
+import {createElement} from 'react';
 import {createStorage} from './结构/小仓库';
 import {createShopSign} from './结构/招牌';
+import {FixtureView} from './组件/Fixture';
 import {mountModelCanvas} from '../../../src/components/ModelCanvas';
 
 import type {ComponentRecord, Fixture, ModelControls, ModelState, StoreData} from '../../types';
@@ -490,10 +492,20 @@ export function renderStoreModel({
     return group;
   }
 
+  // 已迁移为 React 组件的柜体：由 <FixtureView> 构建，命令式循环跳过它们。
+  const COMPONENT_KINDS = new Set(['side-table']);
+  const componentFixtures: Fixture[] = [];
+
+  function buildFixtureGroup(f: Fixture) {
+    drawCatalogFixtures([f]);
+    return wrapFixture(f);
+  }
+
   function drawFixturesIndividually(fixtures) {
     for (const f of fixtures) {
       // 岛台由门店专属结构绘制，不进入可拖动集合。
       if (f.kind === 'tiered-island') continue;
+      if (COMPONENT_KINDS.has(f.componentId)) { componentFixtures.push(f); continue; }
       drawCatalogFixtures([f]);
       wrapFixture(f);
     }
@@ -2317,7 +2329,9 @@ export function renderStoreModel({
   applyFinishPalette();
   const resizeObserver = new ResizeObserver(requestDraw);
   resizeObserver.observe(host);
-  if (!previewComponent) {
+  // 组件化柜体在挂载后才进入 catalogMeshes，所以这一步要在挂载后能再跑一次。
+  function applyShadowFlags() {
+    if (previewComponent) return;
     for (const entries of catalogMeshes.values()) {
       for (const {mesh} of entries) {
         const opaque = !mesh.material.transparent && !mesh.material.transmission;
@@ -2326,14 +2340,25 @@ export function renderStoreModel({
       }
     }
   }
+  applyShadowFlags();
   let unmountCanvas;
   let disposed = false;
   mountModelCanvas({
     renderer, scene, camera, host, dpr: fullPixelRatio,
     renderFrame: renderModelFrame,
+    children: componentFixtures.map(f =>
+      createElement(FixtureView, {key: f.id, data: f, build: buildFixtureGroup})),
     redraw(advance) {
       if (disposed) return;
       advanceModelFrame = advance;
+      // 组件化柜体在 R3F 首次渲染后才挂进场景：补一次发布，并重建阴影贴图，
+      // 否则这些柜子不会投影（按需绘制下阴影只在 needsUpdate 时重算）。
+      if (!previewComponent) {
+        publishFixtures(false);
+        applyShadowFlags();
+        renderer.shadowMap.needsUpdate = true;
+        draw();
+      }
       controls.update({ready: true});
       if (previewComponent) {
         showCatalogPreview(previewComponent);
