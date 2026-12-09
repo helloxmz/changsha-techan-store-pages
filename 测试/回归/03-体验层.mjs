@@ -72,6 +72,31 @@ const gridAfter = await gridOf();
 check('松手后网格回到淡显', gridAfter.visible === true && gridAfter.opacity === gridIdle.opacity,
   `opacity=${gridAfter.opacity}`);
 
+// 落点指示必须与真实落位一致（所见即所得）
+await evalJs(`window.__storeEditor.actions.selectFixture('07')`);
+const landPoint = await evalJs(`window.__storeEditor.actions.debugProject('07')`);
+const target02 = await evalJs(`window.__storeEditor.actions.debugProject('02')`);
+await mouse('mousePressed', landPoint.x, landPoint.y, {buttons: 1});
+await sleep(80);
+for (let step = 1; step <= 5; step++) {
+  await mouse('mouseMoved',
+    landPoint.x + (target02.x - landPoint.x) * step / 5,
+    landPoint.y + (target02.y - landPoint.y) * step / 5,
+    {buttons: 1});
+  await sleep(70);
+}
+await sleep(250);
+const predicted = JSON.parse(await evalJs('JSON.stringify(window.__storeEditor.actions.debugLanding())'));
+await mouse('mouseReleased', target02.x, target02.y, {buttons: 0});
+await sleep(300);
+const landedState = await snapshot();
+const landed = landedState.fixtures.find(f => f.id === '07');
+const landedX = (landed.x + landed.w / 2 - 574) / 254.73684210526318;
+const landedZ = (landed.y + landed.d / 2 - 749) / 268;
+check('落点指示与实际落位一致',
+  Math.abs(landedX - predicted.x) < 0.02 && Math.abs(landedZ - predicted.z) < 0.02,
+  `预测 ${predicted.x.toFixed(3)},${predicted.z.toFixed(3)} → 实际 ${landedX.toFixed(3)},${landedZ.toFixed(3)}`);
+
 // ── 3. 数值定位 ────────────────────────────────────
 const selectedId = (await snapshot()).selectedFixture?.id ?? '07';
 await evalJs(`window.__storeEditor.actions.setFixtureWalls(${JSON.stringify(selectedId)}, {left: 1.2, front: 2.0})`);

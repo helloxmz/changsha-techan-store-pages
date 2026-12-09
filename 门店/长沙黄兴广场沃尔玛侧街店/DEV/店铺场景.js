@@ -1297,6 +1297,118 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     markerLine.color.set(color);
   }
 
+  // 落点指示：拖动时把"松手后的吸附位置"画成轮廓。
+  // 画中心点会被柜子本身盖住，画轮廓才看得见，也不猜格子。
+  // 与选中高亮（橙）和参考线（品红）区分开，落点用青蓝
+  const landingMaterial = new THREE.MeshBasicMaterial({
+    color: '#0891b2', transparent: true, opacity: .95, depthTest: false, side: THREE.DoubleSide,
+  });
+  const landingBar = new THREE.PlaneGeometry(1, 1);
+  const landingStrips = Array.from({length: 4}, () => {
+    const strip = new THREE.Mesh(landingBar, landingMaterial);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.y = .045;
+    strip.visible = false;
+    strip.renderOrder = 9;
+    strip.userData.noPick = true;
+    scene.add(strip);
+    return strip;
+  });
+
+  // 复现松手时的落位逻辑：能放就吸附落位，放不下就从"上一处合法位置"贴住障碍停下。
+  function predictLanding(f, fallback) {
+    const centre = {x: f.x + f.w / 2, y: f.y + f.d / 2};
+    const point = clampCenter(f, centre.x, centre.y);
+    const cx = Math.round(point.x / SNAP_X) * SNAP_X;
+    const cy = Math.round(point.y / SNAP_Y) * SNAP_Y;
+    if (isFreeCenter(f, cx, cy)) return {x: cx, y: cy, blocked: false};
+    const from = fallback && isFreeCenter(f, fallback.x, fallback.y)
+      ? fallback
+      : {x: f.x + f.w / 2, y: f.y + f.d / 2};
+    const stop = slideUntilContact(f, from, {x: cx, y: cy});
+    const snapped = {
+      x: Math.round(stop.x / SNAP_X) * SNAP_X,
+      y: Math.round(stop.y / SNAP_Y) * SNAP_Y,
+    };
+    const raw = isFreeCenter(f, snapped.x, snapped.y) ? snapped : stop;
+    const final = clampCenter(f, raw.x, raw.y);
+    return {x: final.x, y: final.y, blocked: true};
+  }
+
+  function updateLanding(f, fallback) {
+    const predicted = predictLanding(f, fallback);
+    const half = rotatedHalf(f);
+    const left = (predicted.x - half.x - 574) / storeData.scale.x;
+    const right = (predicted.x + half.x - 574) / storeData.scale.x;
+    const back = (predicted.y - half.y - 749) / storeData.scale.y;
+    const front = (predicted.y + half.y - 749) / storeData.scale.y;
+    const width = right - left;
+    const depth = front - back;
+    const thickness = mmToUnitsX(70) / storeData.scale.x;
+    const place = (strip, x, z, sx, sz) => {
+      strip.position.x = x; strip.position.z = z;
+      strip.scale.set(sx, sz, 1);
+      strip.visible = true;
+    };
+    place(landingStrips[0], left, (back + front) / 2, thickness, depth);
+    place(landingStrips[1], right, (back + front) / 2, thickness, depth);
+    place(landingStrips[2], (left + right) / 2, back, width, thickness);
+    place(landingStrips[3], (left + right) / 2, front, width, thickness);
+    landingMaterial.color.set(predicted.blocked ? '#b91c1c' : '#0891b2');
+    return predicted;
+  }
+
+  function hideLanding() {
+    for (const strip of landingStrips) strip.visible = false;
+  }
+
+  // 整组拖动时的包围框：四条贴地细条，避免 1px 线在缩略下看不见。
+  const groupBoxMaterial = new THREE.MeshBasicMaterial({
+    color: '#0f766e', transparent: true, opacity: .95, depthTest: false, side: THREE.DoubleSide,
+  });
+  const groupBoxBar = new THREE.PlaneGeometry(1, 1);
+  const groupBoxStrips = Array.from({length: 4}, () => {
+    const strip = new THREE.Mesh(groupBoxBar, groupBoxMaterial);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.y = .04;
+    strip.visible = false;
+    strip.renderOrder = 9;
+    strip.userData.noPick = true;
+    scene.add(strip);
+    return strip;
+  });
+
+  function updateGroupBox(members) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const f of members) {
+      const box = planBox(f, f.x + f.w / 2, f.y + f.d / 2);
+      minX = Math.min(minX, box.minX); maxX = Math.max(maxX, box.maxX);
+      minY = Math.min(minY, box.minY); maxY = Math.max(maxY, box.maxY);
+    }
+    if (!Number.isFinite(minX)) return;
+    const thickness = mmToUnitsX(40) / storeData.scale.x;
+    const left = (minX - 574) / storeData.scale.x;
+    const right = (maxX - 574) / storeData.scale.x;
+    const back = (minY - 749) / storeData.scale.y;
+    const front = (maxY - 749) / storeData.scale.y;
+    const width = right - left;
+    const depth = front - back;
+    const place = (strip, x, z, sx, sz) => {
+      strip.position.x = x; strip.position.z = z;
+      strip.scale.set(sx, sz, 1);
+      strip.visible = true;
+    };
+    place(groupBoxStrips[0], left, (back + front) / 2, thickness, depth);
+    place(groupBoxStrips[1], right, (back + front) / 2, thickness, depth);
+    place(groupBoxStrips[2], (left + right) / 2, back, width, thickness);
+    place(groupBoxStrips[3], (left + right) / 2, front, width, thickness);
+    void width;
+  }
+
+  function hideGroupBox() {
+    for (const strip of groupBoxStrips) strip.visible = false;
+  }
+
   // 地面网格：1 m 一张贴图，按门店轮廓铺，只在编辑模式出现，拖动时加深。
   function createGridTexture() {
     const size = 64;                // 64 px = 1 m，接近屏幕像素比，细线不会被 mipmap 抹掉
@@ -2099,6 +2211,13 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
       const half = rotatedHalf({...f, rot});
       return {halfX: +half.x.toFixed(2), halfY: +half.y.toFixed(2)};
     };
+    controls.actions.debugLanding = () => ({
+      visible: landingStrips.some(strip => strip.visible),
+      // 四条边条取中线才是落点中心
+      x: +((landingStrips[0].position.x + landingStrips[1].position.x) / 2).toFixed(3),
+      z: +((landingStrips[2].position.z + landingStrips[3].position.z) / 2).toFixed(3),
+      color: '#' + landingMaterial.color.getHexString(),
+    });
     controls.actions.debugGrid = () => {
       if (!floorGrid) return {visible: false, opacity: 0, exists: false};
       floorGrid.updateMatrixWorld(true);
@@ -2263,6 +2382,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
         };
         surface.style.cursor = 'grabbing';
         setGridMode('drag');
+        dragFixture.landing = updateLanding(picked, dragFixture.lastValid);   // 按下即标出落点
         surface.setPointerCapture(event.pointerId);
         return;
       }
@@ -2309,6 +2429,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
             placeFixtureRaw(f, o.x + delta.x * low, o.y + delta.y * low);
           }
           updateSelection();
+          updateGroupBox(dragFixture.members);
           setSelectionTint(low > 0 || delta.x === 0 && delta.y === 0);
           drawGuides();
           const now = performance.now();
@@ -2332,6 +2453,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
         drawGuides(aligned.guideX, aligned.guideY);
         const valid = setFixtureCenter(fixture, cx, cy);
         if (valid) dragFixture.lastValid = {x: cx, y: cy};
+        dragFixture.landing = updateLanding(fixture, dragFixture.lastValid);
         // 面板数字节流刷新，避免每帧重渲染侧栏。
         const now = performance.now();
         if (now - dragFixture.panelAt > 100) {
@@ -2377,10 +2499,12 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   });
   surface.addEventListener('pointerup',event=>{
     if (dragFixture?.id === event.pointerId) {
-      const {moved, fixture, before: historyBefore, origin, lastValid, members, set, origins} = dragFixture;
+      const {moved, fixture, before: historyBefore, origin, lastValid, members, set, origins, landing: landingTarget} = dragFixture;
       dragFixture = null;
       surface.style.cursor = '';
       setGridMode(edit.active ? 'idle' : 'off');
+      hideLanding();
+      hideGroupBox();
       drawGuides();
       tip.hidden = true;
       controls.update({dragMeasure: []});
@@ -2413,33 +2537,13 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
         return;
       }
       if (moved) {
-        // 松手吸附到 10 mm 网格，并确保最终位置在店内。
-        let point = clampCenter(fixture, fixture.x + fixture.w / 2, fixture.y + fixture.d / 2);
-        let cx = Math.round(point.x / SNAP_X) * SNAP_X;
-        let cy = Math.round(point.y / SNAP_Y) * SNAP_Y;
-        let ok = setFixtureCenter(fixture, cx, cy);
-        if (!ok) {
-          // 压在别的柜子上或出界：贴着障碍停下，而不是留一个重叠结果。
-          const blockedBy = lastBlocker;
-          const from = isFreeCenter(fixture, lastValid.x, lastValid.y) ? lastValid : origin;
-          const stop = slideUntilContact(fixture, from, {x: cx, y: cy});
-          point = clampCenter(fixture, stop.x, stop.y);
-          const snapped = {
-            x: Math.round(point.x / SNAP_X) * SNAP_X,
-            y: Math.round(point.y / SNAP_Y) * SNAP_Y,
-          };
-          // 吸附可能把柜子又推进误差区，放不下就退回未吸附的贴合点。
-          if (isFreeCenter(fixture, snapped.x, snapped.y)) {
-            cx = snapped.x;
-            cy = snapped.y;
-          } else {
-            cx = point.x;
-            cy = point.y;
-          }
-          setFixtureCenter(fixture, cx, cy);
-          controls.update({message: blockedBy
-            ? `已贴住「${blockedBy.name}」停下。`
-            : '已经贴到墙边。'});
+        // 直接用拖动中显示的落点，保证"所见即所得"，不再二次计算。
+        const target = landingTarget ?? predictLanding(fixture, lastValid);
+        placeFixtureRaw(fixture, target.x, target.y);
+        if (target.blocked) {
+          controls.update({message: lastBlocker
+            ? `会和「${lastBlocker.name}」重叠，已贴住停下。`
+            : '已贴住障碍停下。'});
         } else {
           controls.update({message: ''});
         }
@@ -2569,6 +2673,8 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
         dragFixture = null;
         surface.style.cursor = '';
         setGridMode(edit.active ? 'idle' : 'off');
+        hideLanding();
+        hideGroupBox();
         drawGuides();
         tip.hidden = true;
         controls.update({dragMeasure: []});
