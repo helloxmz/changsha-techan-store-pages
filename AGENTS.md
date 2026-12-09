@@ -75,7 +75,12 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 ## 布局编辑器（?edit）
 
 - 入口：首页门店卡片「编辑 3D 布局」→ `门店/<店>/模型.html?edit`；模型页工具栏「布局编辑」可切换进出。
-- 分工：`src/pages/ModelPage.jsx`（页面）+ `src/state/modelControls.js`（状态）+ `src/components/editor/*`（面板）管交互；`DEV/店铺场景.js` 管命中、拖动、碰撞、对齐、撤销与草稿序列化。新交互经 `controls.actions.*` 暴露，不要在 React 里直接改场景对象。
+- 分工：`src/pages/ModelPage.jsx`（页面）+ `src/state/modelControls.js`（状态）+ `src/components/editor/*`（面板）管交互；`DEV/店铺场景.js` 管门店几何、命中、拖动状态机与撤销；可复用的计算与指示在 `DEV/编辑器/`。新交互经 `controls.actions.*` 暴露，不要在 React 里直接改场景对象。
+- `DEV/编辑器/` 三个工厂，新增门店可直接复用（都靠注入依赖，不碰门店几何）：
+  - `布局计算.js` — `createLayoutMath({storeData, isPlaced})`：单位换算、吸附步长、包围盒、碰撞、贴合、净距、摘要
+  - `指示.js` — `createIndicatorLayer({THREE, scene, camera, surface, renderer, storeData, previewComponent, X, Z, math, isPlaced, getSelected})`：参考线、网格、落点轮廓、整组包围框、净距标签
+  - `落盘.js` — `createFixtureStore({storeData})`：序列化与草稿保存
+  门店文件里解构回同名使用（`const {rotatedHalf, clampCenter} = layoutMath`），所以调用点无需改写；新增依赖时同样通过参数注入，不要在模块内引用 `fixtureGroups`、`edit` 这类场景局部变量。
 - 单位：平面坐标 1 单位 ≈ 3.93 mm（x）/ 3.73 mm（y），基准是 `stores.layout.scale`（每米单位数）。所有"米"的显示、吸附步长、碰撞与净空容差都要经 scale 换算，不要按 1000 直接除。
 - fixtures 数据：`x/y` 是**未旋转矩形的左下角**，不是中心；`rot` 可选（0/90/180/270），缺省朝向由绘制代码按 kind 与 `side` 决定。保存时按构件上的 `rawKeys` 只写回原有或被编辑的键，避免把组件标准规格固化进明细。
 - 碰撞：平面相交 **且** 垂直区间重叠超过 2 cm 才算重叠。底标高见 `BASE_ELEVATION`（upper 0.70、vacuum 0.84、drip-tray 0.23）；`ACCESSORY_KINDS`（接油槽）与 `WALL_FINISH_KINDS`（长沙主题墙）豁免。
