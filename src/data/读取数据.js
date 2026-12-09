@@ -46,12 +46,22 @@ export async function loadProducts() {
     .map(([id, name, category, form]) => ({id, name, category, form}));
 }
 
+// 组件语义（底标高、是否参与碰撞、是否墙面饰面）跟组件记录走，不再用 kind 字符串在代码里枚举。
+const COMPONENT_QUERY =
+  'SELECT data, base_elevation, collision, wall_finish FROM components ORDER BY position';
+
+const parseComponent = ([data, baseElevation, collision, wallFinish]) => ({
+  ...JSON.parse(data),
+  baseElevation: Number(baseElevation) || 0,
+  collision: Number(collision) !== 0,
+  wallFinish: Number(wallFinish) !== 0,
+});
+
 export async function loadDesign(storeName) {
   const database = await openDatabase();
   try {
     const previewStore = rows(database, 'SELECT name FROM stores ORDER BY name LIMIT 1')[0]?.[0];
-    let componentCatalog = rows(database, 'SELECT data FROM components ORDER BY position')
-      .map(([data]) => JSON.parse(data));
+    let componentCatalog = rows(database, COMPONENT_QUERY).map(parseComponent);
     let finishPresets = readFinishPresets(database);
     let draftFixtures = null;
     let draftUsage = null;
@@ -69,8 +79,7 @@ export async function loadDesign(storeName) {
       const draftDatabase = new SQL.Database(decode(draft.content));
       try {
         if (!storeName) {
-          componentCatalog = rows(draftDatabase, 'SELECT data FROM components ORDER BY position')
-            .map(([data]) => JSON.parse(data));
+          componentCatalog = rows(draftDatabase, COMPONENT_QUERY).map(parseComponent);
         }
         const draftPresets = readFinishPresets(draftDatabase);
         if (draftPresets.length) finishPresets = draftPresets;

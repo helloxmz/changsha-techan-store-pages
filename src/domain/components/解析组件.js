@@ -12,6 +12,10 @@ export function createFixtureResolver(componentCatalog) {
       d: item.d ?? component.depth_m * scale.y,
       height: item.height ?? component.height_m,
       kind: component.kind,
+      // 语义随组件走：底标高、是否参与碰撞、是否墙面饰面
+      baseElevation: component.baseElevation ?? 0,
+      collision: component.collision !== false,
+      wallFinish: component.wallFinish === true,
       style: {...component.style, ...item.style},
       trayRows: item.trayRows ?? component.tray_rows
     };

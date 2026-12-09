@@ -16,16 +16,21 @@ export function createLayoutMath({storeData, isPlaced = () => true}) {
   const NUDGE_FINE_X = mmToUnitsX(10);
   const NUDGE_FINE_Y = mmToUnitsY(10);
 
-  const BASE_ELEVATION = {upper: .70, vacuum: .84, 'drip-tray': .23};
-  const ACCESSORY_KINDS = new Set(['drip-tray']);      // 挂在别的构件里的配件
-  const WALL_FINISH_KINDS = new Set(['changsha-wall']); // 贴墙饰面，不算落地柜
+  // 底标高与豁免语义来自组件记录（components 表），代码不再按 kind 枚举。
   const VERTICAL_TOLERANCE = .02;                       // m，接触不算重叠
   const OVERLAP_TOLERANCE = mmToUnitsX(30);             // 30 mm 施工容差
   const AISLE_HINT = .9;                                // m，通道建议宽度
   const EQUAL_TOLERANCE = .02;                          // m，左右净距差 2 cm 内视为等距
 
-  const WALL = {left: 90, right: 1058, back: -484, front: 1982};
-  const ORIGIN = {x: 574, y: 749};
+  // 墙线与坐标原点都由门店轮廓推导，不写死具体门店的坐标。
+  const bounds = footprint.length
+    ? footprint.reduce((box, [x, y]) => ({
+        left: Math.min(box.left, x), right: Math.max(box.right, x),
+        back: Math.min(box.back, y), front: Math.max(box.front, y),
+      }), {left: Infinity, right: -Infinity, back: Infinity, front: -Infinity})
+    : {left: 0, right: 0, back: 0, front: 0};
+  const WALL = bounds;
+  const ORIGIN = {x: (bounds.left + bounds.right) / 2, y: (bounds.back + bounds.front) / 2};
 
   function insideFootprint(cx, cy) {
     let inside = false;
@@ -62,12 +67,18 @@ export function createLayoutMath({storeData, isPlaced = () => true}) {
     const ys = footprint.map(([, y]) => y);
     let x = Math.min(Math.max(cx, Math.min(...xs) + half.x), Math.max(...xs) - half.x);
     let y = Math.min(Math.max(cy, Math.min(...ys) + half.y), Math.max(...ys) - half.y);
-    if (y + half.y > 1779 && x - half.x < 196) x = 196 + half.x;
+    // L 形缺口：轮廓在背面收窄时，把构件推到收窄线右侧。
+    const notch = footprint.filter(([, py]) => py < bounds.front - 1).map(([px]) => px);
+    const notchFront = Math.max(...footprint.map(([, py]) => py));
+    const narrowFrom = notch.length ? Math.max(...notch) : null;
+    if (narrowFrom !== null && y + half.y > notchFront && x - half.x < narrowFrom) {
+      x = narrowFrom + half.x;
+    }
     return {x, y};
   }
 
   function verticalRange(f) {
-    const base = BASE_ELEVATION[f.kind] ?? 0;
+    const base = Number(f.baseElevation) || 0;
     const height = Number(f.height) > 0 ? Number(f.height) : 2.15;
     return {min: base, max: base + height};
   }
@@ -79,13 +90,13 @@ export function createLayoutMath({storeData, isPlaced = () => true}) {
 
   // 平面相交 + 垂直区间相交才算重叠；ignore 用于整组拖动时忽略同组成员。
   function findBlocker(f, cx, cy, ignore) {
-    if (ACCESSORY_KINDS.has(f.kind) || WALL_FINISH_KINDS.has(f.kind)) return null;
+    if (f.collision === false) return null;
     const a = planBox(f, cx, cy);
     const rangeA = verticalRange(f);
     for (const other of storeData.fixtures) {
       if (other === f || other.removed) continue;
       if (ignore?.has(other)) continue;
-      if (ACCESSORY_KINDS.has(other.kind) || WALL_FINISH_KINDS.has(other.kind)) continue;
+      if (other.collision === false) continue;
       const rangeB = verticalRange(other);
       const overlapHeight = Math.min(rangeA.max, rangeB.max) - Math.max(rangeA.min, rangeB.min);
       if (overlapHeight <= VERTICAL_TOLERANCE) continue;
@@ -122,6 +133,9 @@ export function createLayoutMath({storeData, isPlaced = () => true}) {
     return {
       id: f.id, name: f.name, componentId: f.componentId ?? '', kind: f.kind ?? '',
       x: f.x, y: f.y, w: f.w, d: f.d, rot: Number(f.rot) || 0,
+      baseElevation: Number(f.baseElevation) || 0,
+      collision: f.collision !== false,
+      wallFinish: f.wallFinish === true,
       // 以下为米：占位尺寸，以及距左墙、入口侧墙的距离。
       width: toMetersX(f.w), depth: toMetersY(f.d),
       left: toMetersX(center.x - WALL.left), front: toMetersY(WALL.front - center.y),
@@ -138,7 +152,7 @@ export function createLayoutMath({storeData, isPlaced = () => true}) {
     };
     for (const other of storeData.fixtures) {
       if (other === f || other.removed || !isPlaced(other)) continue;
-      if (ACCESSORY_KINDS.has(other.kind) || WALL_FINISH_KINDS.has(other.kind)) continue;
+      if (other.collision === false) continue;
       const b = planBox(other, other.x + other.w / 2, other.y + other.d / 2);
       const sameRow = b.maxY > box.minY && b.minY < box.maxY;
       const sameColumn = b.maxX > box.minX && b.minX < box.maxX;
@@ -161,7 +175,6 @@ export function createLayoutMath({storeData, isPlaced = () => true}) {
   return {
     toMetersX, toMetersY, mmToUnitsX, mmToUnitsY,
     SNAP_X, SNAP_Y, NUDGE_X, NUDGE_Y, NUDGE_FINE_X, NUDGE_FINE_Y,
-    BASE_ELEVATION, ACCESSORY_KINDS, WALL_FINISH_KINDS,
     VERTICAL_TOLERANCE, OVERLAP_TOLERANCE, AISLE_HINT, EQUAL_TOLERANCE,
     WALL, ORIGIN,
     insideFootprint, rotatedHalf, fixtureReachable, clampCenter,

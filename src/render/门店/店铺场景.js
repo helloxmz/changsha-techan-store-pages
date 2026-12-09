@@ -925,7 +925,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   const {
     toMetersX, toMetersY, mmToUnitsX, mmToUnitsY,
     SNAP_X, SNAP_Y, NUDGE_X, NUDGE_Y, NUDGE_FINE_X, NUDGE_FINE_Y,
-    ACCESSORY_KINDS, WALL_FINISH_KINDS, VERTICAL_TOLERANCE, OVERLAP_TOLERANCE,
+    VERTICAL_TOLERANCE, OVERLAP_TOLERANCE,
     AISLE_HINT, EQUAL_TOLERANCE,
     insideFootprint, rotatedHalf, fixtureReachable, clampCenter,
     verticalRange, planBox, findBlocker, isFreeCenter, slideUntilContact,
@@ -1707,8 +1707,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
         for (let j = i + 1; j < active.length; j++) {
           const a = active[i];
           const b = active[j];
-          if (ACCESSORY_KINDS.has(a.kind) || ACCESSORY_KINDS.has(b.kind)) continue;
-          if (WALL_FINISH_KINDS.has(a.kind) || WALL_FINISH_KINDS.has(b.kind)) continue;
+          if (a.collision === false || b.collision === false) continue;
           const ra = verticalRange(a);
           const rb = verticalRange(b);
           if (Math.min(ra.max, rb.max) - Math.max(ra.min, rb.min) <= VERTICAL_TOLERANCE) continue;
@@ -1722,6 +1721,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
       return pairs;
     };
     controls.actions.debugPick = (x, y) => pickFixture(x, y)?.id ?? null;
+    controls.actions.debugWalls = () => ({wall: {...layoutMath.WALL}, origin: {...layoutMath.ORIGIN}});
     controls.actions.debugBox = id => {
       const f = storeData.fixtures.find(item => item.id === id);
       if (!f) return null;
