@@ -137,8 +137,9 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 相对导入**不带扩展名**（`from '../data/读取数据'`），由 bundler 解析；不要写 `.js` 后缀。
 - 类型检查：`npm run typecheck`（`tsc --noEmit`）。`npm run build` 走 Vite，不做类型检查，所以**构建通过不代表类型正确**。
 - **`npm run typecheck` 已归零**（从 221 逐步收敛到 0）。`npm run lint` 0 error、`npm run build` 通过、八套回归 113 项全过。
-- **组件化阶段 1 已完成**：`mountModelCanvas` 支持 `children`；`src/render/门店/组件/Fixture.tsx` 的 `FixtureView` 接管 `side-table`（4 个实例），其余 20 个柜体仍走命令式路径（允许混跑）。截图哈希与迁移前逐像素一致。
-- 组件化柜体的两个必做动作：挂载后补 `publishFixtures(false)`（否则不入列表）、补 `applyShadowFlags()` + `shadowMap.needsUpdate` + `draw()`（否则不投影）。
+- **组件化阶段 1、2 已完成**：`mountModelCanvas` 支持 `children`；`src/render/门店/组件/Fixture.tsx` 的 `FixtureView` 接管**除岛台外的全部 22 个柜体**，门头/小仓库（无 componentId）与岛台仍走命令式路径。截图哈希与迁移前逐像素一致。
+- **组件化柜体挂载后必做三件事**（少一件都会静默出错）：`applyFinishPalette()`（否则不着色，看起来像整体色偏）、`applyShadowFlags()`（否则不投影）、`publishFixtures(false)`（否则不进构件列表）。
+- 柜体挂在 `fixtureLayer`（场景中「原先画柜体」的位置）而不是直接挂 scene，保持透明材质的混合次序。
 - 继续收敛的顺序：`平面绘制.ts` → `编辑器/*` → `结构/*` → 最后 `店铺场景.ts`（建议按绘制函数逐个加类型，一次一个函数并跑回归）。**不要**用整文件 `@ts-nocheck` 或全量 `as any` 制造零错误。
 - **不接受**用整文件 `// @ts-nocheck` 或全量 `as any` 制造"零错误"假象；宁可保留错误并逐步收敛。
 

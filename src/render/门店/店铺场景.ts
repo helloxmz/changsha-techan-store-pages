@@ -492,25 +492,40 @@ export function renderStoreModel({
     return group;
   }
 
-  // 已迁移为 React 组件的柜体：由 <FixtureView> 构建，命令式循环跳过它们。
-  const COMPONENT_KINDS = new Set(['side-table']);
+  // 除门店专属结构（岛台）外，所有柜体都交给 <FixtureView> 构建。
+  // 岛台由门店专属结构绘制，不进入可拖动集合。
+  const IMPERATIVE_KINDS = new Set(['tiered-island']);
   const componentFixtures: Fixture[] = [];
 
   function buildFixtureGroup(f: Fixture) {
     drawCatalogFixtures([f]);
-    return wrapFixture(f);
+    const group = wrapFixture(f);
+    if (group) fixtureLayer.add(group);   // wrapFixture 默认挂 scene，这里移到柜体层
+    return group;
   }
 
-  function drawFixturesIndividually(fixtures) {
+  // 柜体层：组件把几何挂到这里，位置与原先「按序画进 scene」一致，
+  // 透明材质（玻璃冷柜）的混合次序才不会变。
+  const fixtureLayer = new THREE.Group();
+  fixtureLayer.name = 'fixtures';
+  scene.add(fixtureLayer);
+
+  // 需要柜体组件接管的柜体；门店专属结构（岛台、门头、小仓库）仍由命令式绘制。
+  function collectComponentFixtures(fixtures) {
+    componentFixtures.length = 0;
     for (const f of fixtures) {
-      // 岛台由门店专属结构绘制，不进入可拖动集合。
-      if (f.kind === 'tiered-island') continue;
-      if (COMPONENT_KINDS.has(f.componentId)) { componentFixtures.push(f); continue; }
+      const editable = Boolean(f.componentId) && !IMPERATIVE_KINDS.has(f.kind);
+      if (editable) {
+        componentFixtures.push(f);
+        continue;
+      }
+      // 这些没有 componentId（门头、小仓库）或由专属结构绘制（岛台）：
+      // 抽屉仍要画一次，否则它们会从画面上消失。
       drawCatalogFixtures([f]);
       wrapFixture(f);
     }
   }
-  drawFixturesIndividually(previewComponent ? (catalogPreviewFixture ? [catalogPreviewFixture] : []) : storeData.fixtures);
+  collectComponentFixtures(previewComponent ? (catalogPreviewFixture ? [catalogPreviewFixture] : []) : storeData.fixtures);
   badge('小仓库',281.053,-282,2.54);
   const {roomHeight} = storeData;
   const ceiling = new THREE.Group();
@@ -2347,17 +2362,18 @@ export function renderStoreModel({
     renderer, scene, camera, host, dpr: fullPixelRatio,
     renderFrame: renderModelFrame,
     children: componentFixtures.map(f =>
-      createElement(FixtureView, {key: f.id, data: f, build: buildFixtureGroup})),
+      createElement(FixtureView, {key: f.id, data: f, build: buildFixtureGroup, layer: fixtureLayer})),
     redraw(advance) {
       if (disposed) return;
       advanceModelFrame = advance;
       // 组件化柜体在 R3F 首次渲染后才挂进场景：补一次发布，并重建阴影贴图，
       // 否则这些柜子不会投影（按需绘制下阴影只在 needsUpdate 时重算）。
       if (!previewComponent) {
-        publishFixtures(false);
+        // 子组件的 layout effect 先于这里执行，柜体此时已在场景里。
+        // 配色与阴影标志都在挂载前跑过一遍，组件柜体没赶上，这里补跑。
+        applyFinishPalette();
         applyShadowFlags();
-        renderer.shadowMap.needsUpdate = true;
-        draw();
+        publishFixtures(false);
       }
       controls.update({ready: true});
       if (previewComponent) {
