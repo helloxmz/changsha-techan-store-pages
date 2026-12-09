@@ -132,6 +132,18 @@ const state = await snapshot();
 check('导入布局新增构件', state.fixtures.length >= beforeCount + 2 && /新增 2 件/.test(state.message ?? ''),
   `${beforeCount} → ${state.fixtures.length}，提示「${state.message}」`);
 
+// 5. 写回项目数据库的通道只在开发环境存在，且拒绝无效载荷
+const writeCheck = await evalJs(`(async () => {
+  const get = await fetch('/__write-database');
+  const bad = await fetch('/__write-database', {method: 'POST', body: 'not a sqlite file'});
+  const payload = await bad.json().catch(() => ({}));
+  return JSON.stringify({getStatus: get.status, postStatus: bad.status, error: payload.error ?? ''});
+})()`);
+const writeResult = JSON.parse(writeCheck);
+check('写回通道拒绝 GET', writeResult.getStatus === 405, `status=${writeResult.getStatus}`);
+check('写回通道拒绝非 SQLite 载荷', writeResult.postStatus === 500 && /SQLite|太小/.test(writeResult.error),
+  `status=${writeResult.postStatus}，${writeResult.error}`);
+
 await evalJs('localStorage.clear()').catch(() => {});
 const failed = results.filter(ok => !ok).length;
 console.log(`\n结果：${results.length - failed}/${results.length} 通过`);

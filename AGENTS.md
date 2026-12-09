@@ -90,6 +90,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 复用：编辑器可导出/导入布局 JSON（`{store, version, fixtures:[{componentId,left,front,rot}]}`），导入按组件 ID 重建，原位置被占用时落到附近空位——这是跨门店复用同一套摆位的机制。
 - 多门店：门店名一律取 `state.storeName`（来自 URL 路径），页面标题随之更新；新增门店只需在 `门店/` 下建目录并登记 `stores` 表。
 - 保存：写入 SQLite 草稿的 `fixtures`，并重建该门店的 `component_usage`；发布仍在首页完成。
+- 落盘：草稿只在浏览器 `localStorage`（键 `changsha-store:database-draft`），**不会自动改项目里的 sqlite**。本地开发可用编辑器里的「写入项目数据库」，经 Vite 中间件 `POST /__write-database` 写回 `数据/门店设计.sqlite`（仅 `apply: 'serve'`，校验 SQLite 魔数与最小体积）；生产构建没有这条通道。写回前会先固化当前布局，避免把旧草稿写进文件。
 - 验收：`npm run build` 加 `./测试/回归/运行.sh`（七套交互断言，见 `测试/回归/README.md`）。改动选中、拖动或碰撞代码后必须全套重跑——这类重构曾三次误删依赖函数（`setSelectionTint`、`alignToGuides`、`lastBlocker`），导致选中与拖动整体失效，而构建始终通过。
 
 ## React 与 React Three Fiber 开发参考

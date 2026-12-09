@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
-import {saveFinishPresetDraft} from '../数据/读取数据.js';
+import {saveFinishPresetDraft, writeDatabaseFile} from '../数据/读取数据.js';
 import {validateFinishPreset} from '../数据/配色方案.js';
 import {createRoot} from 'react-dom/client';
 import './model-page.css';
@@ -147,6 +147,22 @@ function LayoutEditor({controls, state}) {
     });
   }
 
+  async function writeFile() {
+    if (!confirm('把当前布局写入项目的 数据/门店设计.sqlite？这会直接修改仓库里的文件。')) return;
+    setBusy(true);
+    setStatus('正在写入项目数据库…');
+    try {
+      // 先把当前布局固化进草稿，避免把上一版草稿写回文件。
+      await controls.actions.saveLayout();
+      const bytes = await writeDatabaseFile();
+      setStatus(`已写入 ${(bytes / 1024).toFixed(0)} KB，刷新页面后以文件为准。`);
+    } catch (error) {
+      setStatus(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   // 布局 JSON：跨门店复用同一套摆位（导入时按组件 ID 重建）。
   function exportLayout() {
     const payload = {
@@ -227,6 +243,10 @@ function LayoutEditor({controls, state}) {
       <button type="button" onClick={() => controls.actions.redo()} disabled={!state.canRedo}>重做</button>
       <a className="editor-exit" href="../../index.html">退出编辑</a>
     </div>
+    {import.meta.env.DEV && <div className="editor-bar">
+      <button type="button" onClick={writeFile} disabled={busy}>写入项目数据库</button>
+      <span className="editor-hint-inline">仅本地开发可用，会修改 数据/门店设计.sqlite</span>
+    </div>}
     <div className="editor-bar">
       <button type="button" onClick={exportLayout}>导出布局</button>
       <label className="editor-file">导入布局

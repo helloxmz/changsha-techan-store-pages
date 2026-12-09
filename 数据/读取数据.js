@@ -196,6 +196,21 @@ export function saveFinishPresetDraft(value) {
   });
 }
 
+// 仅本地开发服务器可用：把当前草稿写回 数据/门店设计.sqlite。
+export async function writeDatabaseFile() {
+  if (!import.meta.env.DEV) throw new Error('只有本地开发服务器支持写入项目数据库。');
+  const draft = readDraft();
+  const usable = draft?.base === base64(loadedBytes);
+  const bytes = usable ? decode(draft.content) : loadedBytes;
+  const response = await fetch('/__write-database', {method: 'POST', body: bytes});
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.ok) throw new Error(payload.error || `写入失败（HTTP ${response.status}）。`);
+  loadedBytes = bytes;
+  // 已经落到文件里，浏览器草稿没有继续存在的必要。
+  discardDraft();
+  return payload.bytes;
+}
+
 export function discardDraft() {
   localStorage.removeItem(draftKey);
 }
