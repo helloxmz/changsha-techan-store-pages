@@ -6,6 +6,8 @@ import {createMachineDrawer} from '../../../组件库/绘制设备.js';
 import {createWallDrawer} from '../../../组件库/绘制长沙墙面.js';
 import {createCatalogAppearance} from '../../../组件库/模型样式.js';
 import {createLayoutGeometry} from './布局计算.js';
+import {createLayoutMath} from './编辑器/布局计算.js';
+import {createFixtureStore} from './编辑器/落盘.js';
 import {mountModelCanvas} from '../../../src/components/ModelCanvas.jsx';
 
 export function renderStoreModel({controls, THREE, renderer, backend, loadEnhancedRendering, storeData, componentCatalog, finishPresets, modelPreferences}) {
@@ -983,18 +985,23 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   // ── 编辑模式：拖动、旋转、增删组件库构件 ─────────────────────────────
   const footprint = storeData.footprint ?? [];
   // 平面坐标不是毫米：1 单位 ≈ 3.93 mm（x）/ 3.73 mm（y），统一按 storeData.scale 换算。
-  const toMetersX = units => units / storeData.scale.x;
-  const toMetersY = units => units / storeData.scale.y;
-  const mmToUnitsX = mm => mm / 1000 * storeData.scale.x;
-  const mmToUnitsY = mm => mm / 1000 * storeData.scale.y;
+  // 纯布局计算抽到 编辑器/布局计算.js，这里解构回同名，下游代码不用改。
+  const fixtureStore = createFixtureStore({storeData});
+  const layoutMath = createLayoutMath({
+    storeData,
+    isPlaced: fixture => fixtureGroups.has(fixture),
+  });
+  const {
+    toMetersX, toMetersY, mmToUnitsX, mmToUnitsY,
+    SNAP_X, SNAP_Y, NUDGE_X, NUDGE_Y, NUDGE_FINE_X, NUDGE_FINE_Y,
+    ACCESSORY_KINDS, WALL_FINISH_KINDS, VERTICAL_TOLERANCE, OVERLAP_TOLERANCE,
+    AISLE_HINT, EQUAL_TOLERANCE,
+    insideFootprint, rotatedHalf, fixtureReachable, clampCenter,
+    verticalRange, planBox, findBlocker, isFreeCenter, slideUntilContact,
+    summarize, measureNeighbors,
+  } = layoutMath;
+
   const edit = {active: false, selected: null, labelsVisible: true};
-  const SNAP = 50; // 历史常量（平面单位），保留用于旧的空位搜索
-  const SNAP_X = mmToUnitsX(10);      // 松手吸附 10 mm
-  const SNAP_Y = mmToUnitsY(10);
-  const NUDGE_X = mmToUnitsX(50);     // 方向键 50 mm
-  const NUDGE_Y = mmToUnitsY(50);
-  const NUDGE_FINE_X = mmToUnitsX(10);
-  const NUDGE_FINE_Y = mmToUnitsY(10);
   const editorRay = new THREE.Raycaster();
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const groundHit = new THREE.Vector3();
@@ -1009,153 +1016,29 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
   const toPlanX = x => x * storeData.scale.x + 574;
   const toPlanY = z => z * storeData.scale.y + 749;
 
-  function insideFootprint(cx, cy) {
-    let inside = false;
-    for (let i = 0, j = footprint.length - 1; i < footprint.length; j = i++) {
-      const [xi, yi] = footprint[i];
-      const [xj, yj] = footprint[j];
-      if ((yi > cy) !== (yj > cy) && cx < (xj - xi) * (cy - yi) / (yj - yi) + xi) inside = !inside;
-    }
-    return inside;
-  }
 
   // 旋转 90° 的整数倍时平面包围盒的长宽互换。
-  function rotatedHalf(f) {
-    // 任意角度的轴对齐包围盒，90° 的整数倍只是它的特例。
-    const rad = THREE.MathUtils.degToRad(Number(f.rot) || 0);
-    const cos = Math.abs(Math.cos(rad));
-    const sin = Math.abs(Math.sin(rad));
-    return {x: (f.w * cos + f.d * sin) / 2, y: (f.w * sin + f.d * cos) / 2};
-  }
 
   // 中心与四个收缩后的角点都要落在店内，允许柜体贴墙，但不允许整件穿出。
-  function fixtureReachable(cx, cy, f) {
-    if (!footprint.length) return true;
-    const half = rotatedHalf(f);
-    const hx = Math.max(half.x - mmToUnitsX(40), 0);
-    const hy = Math.max(half.y - mmToUnitsY(40), 0);
-    return [[0, 0], [-hx, -hy], [hx, -hy], [-hx, hy], [hx, hy]]
-      .every(([dx, dy]) => insideFootprint(cx + dx, cy + dy));
-  }
 
   // 拖到墙边时贴着墙滑动，而不是整件拒绝：先把中心夹回店内包围盒，再处理 L 形缺口。
-  function clampCenter(f, cx, cy) {
-    if (!footprint.length) return {x: cx, y: cy};
-    const half = rotatedHalf(f);
-    const xs = footprint.map(([x]) => x);
-    const ys = footprint.map(([, y]) => y);
-    let x = THREE.MathUtils.clamp(cx, Math.min(...xs) + half.x, Math.max(...xs) - half.x);
-    let y = THREE.MathUtils.clamp(cy, Math.min(...ys) + half.y, Math.max(...ys) - half.y);
-    if (y + half.y > 1779 && x - half.x < 196) x = 196 + half.x;
-    return {x, y};
-  }
 
 
   // 真实高度参与碰撞：每种构件给出底标高，只有垂直区间真正重叠才算撞。
   // 上柜（05A/06A）从 0.70 m 起、真空机坐在机架上、接油槽挂在腊肉架内。
-  const BASE_ELEVATION = {upper: .70, vacuum: .84, 'drip-tray': .23};
   // 接油槽是挂在腊肉架里的配件；长沙主题墙是贴墙饰面，两者都不参与碰撞。
-  const ACCESSORY_KINDS = new Set(['drip-tray']);
-  const WALL_FINISH_KINDS = new Set(['changsha-wall']);
-  const VERTICAL_TOLERANCE = .02; // m，接触不算重叠
-  const OVERLAP_TOLERANCE = mmToUnitsX(30); // 30 mm：墙面饰面厚度与施工容差
 
-  function verticalRange(f) {
-    const base = BASE_ELEVATION[f.kind] ?? 0;
-    const height = Number(f.height) > 0 ? Number(f.height) : 2.15;
-    return {min: base, max: base + height};
-  }
 
-  function planBox(f, cx, cy) {
-    const half = rotatedHalf(f);
-    return {minX: cx - half.x, maxX: cx + half.x, minY: cy - half.y, maxY: cy + half.y};
-  }
 
   // 返回挡路的构件；没有则 null。平面相交 + 垂直区间相交才算重叠。
-  function findBlocker(f, cx, cy, ignore) {
-    if (ACCESSORY_KINDS.has(f.kind) || WALL_FINISH_KINDS.has(f.kind)) return null;
-    const a = planBox(f, cx, cy);
-    const rangeA = verticalRange(f);
-    for (const other of storeData.fixtures) {
-      if (other === f || other.removed) continue;
-      if (ignore?.has(other)) continue;
-      if (ACCESSORY_KINDS.has(other.kind) || WALL_FINISH_KINDS.has(other.kind)) continue;
-      const rangeB = verticalRange(other);
-      const overlapHeight = Math.min(rangeA.max, rangeB.max) - Math.max(rangeA.min, rangeB.min);
-      if (overlapHeight <= VERTICAL_TOLERANCE) continue;
-      const b = planBox(other, other.x + other.w / 2, other.y + other.d / 2);
-      const overlapX = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
-      const overlapZ = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY);
-      if (overlapX > OVERLAP_TOLERANCE && overlapZ > OVERLAP_TOLERANCE) return other;
-    }
-    return null;
-  }
 
 
   // 从 from 到 to 沿直线二分，找最远的可放置点：撞到柜子或墙就贴住停下。
-  function isFreeCenter(f, x, y, ignore) {
-    return fixtureReachable(x, y, f) && !findBlocker(f, x, y, ignore);
-  }
 
-  function slideUntilContact(f, from, to) {
-    const free = (x, y) => isFreeCenter(f, x, y);
-    if (free(to.x, to.y)) return {x: to.x, y: to.y};
-    let lo = 0;
-    let hi = 1;
-    for (let i = 0; i < 14; i++) {
-      const t = (lo + hi) / 2;
-      const x = from.x + (to.x - from.x) * t;
-      const y = from.y + (to.y - from.y) * t;
-      if (free(x, y)) lo = t;
-      else hi = t;
-    }
-    return {x: from.x + (to.x - from.x) * lo, y: from.y + (to.y - from.y) * lo};
-  }
 
-  function summarize(f) {
-    const center = {x: f.x + f.w / 2, y: f.y + f.d / 2};
-    return {
-      id: f.id, name: f.name, componentId: f.componentId ?? '', kind: f.kind ?? '',
-      x: f.x, y: f.y, w: f.w, d: f.d, rot: Number(f.rot) || 0,
-      // 以下为米：占位尺寸，以及距左墙（x=90）、入口侧墙（y=1982）的距离。
-      width: toMetersX(f.w), depth: toMetersY(f.d),
-      left: toMetersX(center.x - 90), front: toMetersY(1982 - center.y),
-    };
-  }
 
   // 拖动时量四边到最近邻件（含墙）的净距，投影成屏幕标签。
-  const AISLE_HINT = .9;   // m，通道建议宽度
-  const EQUAL_TOLERANCE = .02; // m，左右净距相差 2 cm 内视为等距
 
-  function measureNeighbors(f, cx, cy) {
-    const box = planBox(f, cx, cy);
-    const result = {left: null, right: null, back: null, front: null};
-    const consider = (side, gap, name) => {
-      if (gap < 0) return;
-      if (!result[side] || gap < result[side].gap) result[side] = {gap, name};
-    };
-    for (const other of storeData.fixtures) {
-      if (other === f || other.removed || !fixtureGroups.has(other)) continue;
-      if (ACCESSORY_KINDS.has(other.kind) || WALL_FINISH_KINDS.has(other.kind)) continue;
-      const b = planBox(other, other.x + other.w / 2, other.y + other.d / 2);
-      const sameRow = b.maxY > box.minY && b.minY < box.maxY;
-      const sameColumn = b.maxX > box.minX && b.minX < box.maxX;
-      if (sameRow) {
-        if (b.maxX <= box.minX) consider('left', (box.minX - b.maxX) / storeData.scale.x, other.name ?? other.id);
-        if (b.minX >= box.maxX) consider('right', (b.minX - box.maxX) / storeData.scale.x, other.name ?? other.id);
-      }
-      if (sameColumn) {
-        if (b.maxY <= box.minY) consider('back', (box.minY - b.maxY) / storeData.scale.y, other.name ?? other.id);
-        if (b.minY >= box.maxY) consider('front', (b.minY - box.maxY) / storeData.scale.y, other.name ?? other.id);
-      }
-    }
-    // 四面墙
-    consider('left', (box.minX - 90) / storeData.scale.x, '左墙');
-    consider('right', (1058 - box.maxX) / storeData.scale.x, '右墙');
-    consider('back', (box.minY + 484) / storeData.scale.y, '后墙');
-    consider('front', (1982 - box.maxY) / storeData.scale.y, '前墙');
-    return result;
-  }
 
   const planToScreen = (planX, planY, height = .45) => {
     const rect = surface.getBoundingClientRect();
@@ -2262,24 +2145,9 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
       };
     };
   }
-  function serializeFixtures() {
-    const round = value => Math.round(value * 100) / 100;
-    return storeData.fixtures.filter(f => !f.removed).map(f => {
-      const out = {};
-      for (const key of f.rawKeys ?? []) {
-        if (key === 'x' || key === 'y' || f[key] === undefined) continue;
-        out[key] = f[key];
-      }
-      out.x = round(f.x);
-      out.y = round(f.y);
-      if (Number(f.rot)) out.rot = Number(f.rot);
-      return out;
-    });
-  }
+
   controls.actions.saveLayout = async () => {
-    const store = controls.getSnapshot().storeName;
-    if (!store) throw new Error('缺少门店名称，无法保存布局。');
-    await saveFixturesDraft(store, serializeFixtures());
+    await fixtureStore.save(controls.getSnapshot().storeName);
     publishFixtures(false);
   };
   controls.actions.setEditing = active => {
