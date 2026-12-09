@@ -7,7 +7,7 @@
 ## 本地开发与部署
 
 - 在项目根目录运行 `./start.sh`。脚本通过 Vite 启动本地开发服务，React 插件提供 Fast Refresh。打开终端显示的地址。手动启动可运行 `npm ci` 再运行 `npm run dev`。
-- **单入口**：整个站点只有一个 `index.html`，加载 `src/App.jsx`，按查询参数分发：
+- **单入口**：整个站点只有一个 `index.html`，加载 `src/App.js`，按查询参数分发：
   `?page=home|model|plan|catalog|products`，门店用 `?store=<门店名>`，`edit` / `component-preview` / `store-preview` 等参数原样透传。`渲染/`、`组件库/`、`产品库/`、`门店/` 已并入 `src/`；**数据库单独放在仓库根的 `数据/`**（数据不是源码，见下方说明）。顶层只剩 `src/`、`数据/`、`测试/`、`index.html` 与配置。
 - 新增门店 = **一条 `stores` 记录 + 若干 `fixtures` 记录**，不再需要任何目录或 HTML。已用只插数据的方式实测：新店按自己的层高、轮廓、招牌文字正常出图。
 - HTML 只做入口：`doctype`、`meta`、`title`、`#app`、一行模块脚本。样式放 `src/styles/*.css` 并在对应 JSX/JS 里 `import`，不写内联 `<style>` 或业务 `<script>`；`file://` 提示统一走 `src/lib/dev-guard.js`。
