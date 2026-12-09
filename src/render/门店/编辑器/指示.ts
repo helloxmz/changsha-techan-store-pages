@@ -1,8 +1,10 @@
+import type {Fixture} from '../../../types';
+
 // 编辑模式的视觉指示：参考线、地面网格、落点轮廓、整组包围框、净距标签。
 // 只操作传入的 scene/camera，不碰门店几何；换门店时同样复用。
 export function createIndicatorLayer({
   THREE, scene, camera, surface, renderer, storeData, previewComponent, X, Z, math,
-  isPlaced = () => true, getSelected = () => null,
+  isPlaced = (_fixture?: Fixture) => true, getSelected = () => null,
 }) {
   const {
     rotatedHalf, planBox, clampCenter, isFreeCenter, slideUntilContact, measureNeighbors,
@@ -295,7 +297,7 @@ export function createIndicatorLayer({
     };
   }
 
-  function drawGuides(guideX, guideY) {
+  function drawGuides(guideX?: number, guideY?: number) {
     guideVertical.visible = guideX !== undefined;
     guideHorizontal.visible = guideY !== undefined;
     if (guideX !== undefined) {

@@ -30,7 +30,7 @@ export function createShopSign({THREE, scene, storeData, X, Z, block, mesh}) {
   const shopTitle = storeData.shopTitle ?? {};
   signArt.fillStyle = shopTitle.color ?? '#efe5d5';
   signArt.font = '700 308px "Songti SC", "Noto Serif CJK SC", "SimSun", serif';
-  const titleCharacters = Array.from(shopTitle.text ?? '长沙特产', character => {
+  const titleCharacters = Array.from(String(shopTitle.text ?? '长沙特产'), character => {
     const metrics = signArt.measureText(character);
     return {character,left:metrics.actualBoundingBoxLeft,
       width:metrics.actualBoundingBoxLeft+metrics.actualBoundingBoxRight,

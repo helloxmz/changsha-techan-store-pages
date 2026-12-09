@@ -8,7 +8,7 @@ export const layers = {
 import type {ModelControls, ModelState} from '../types';
 
 export function createModelControls(initial: Partial<ModelState> = {}): ModelControls {
-  const listeners = new Set();
+  const listeners = new Set<() => void>();
   let state = {
     palette: 'warm-gray', view: 'overview', pan: false, ready: false, enhanced: false, busy: false,
     message: '', backend: '', roomHeight: 3.30, presets: [],

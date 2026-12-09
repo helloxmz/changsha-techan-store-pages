@@ -311,7 +311,7 @@ export async function openPreferences() {
   function save(value) {
     database.run('INSERT OR REPLACE INTO preferences VALUES (?, ?)', ['model-toolbar', JSON.stringify(value)]);
     const bytes = database.export();
-    localStorage.setItem(storageKey, btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')));
+    localStorage.setItem(storageKey, btoa(Array.from(bytes, byte => String.fromCharCode(Number(byte))).join('')));
   }
   let settings;
   try {

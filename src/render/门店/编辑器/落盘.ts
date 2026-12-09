@@ -7,7 +7,7 @@ export function createFixtureStore({storeData}) {
   // 只写回原有或被编辑过的键（rawKeys），避免把组件标准规格固化进明细。
   function serialize() {
     return storeData.fixtures.filter(f => !f.removed).map(f => {
-      const out = {};
+      const out: Record<string, unknown> = {};
       for (const key of f.rawKeys ?? []) {
         if (key === 'x' || key === 'y' || f[key] === undefined) continue;
         out[key] = f[key];

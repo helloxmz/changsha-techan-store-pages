@@ -232,15 +232,15 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
       const heading = document.createElement('strong');
       heading.textContent = (rect as SVGRectElement).dataset.name ?? '';
       const details = document.createElement('span');
-      const size = rect.dataset.info.match(/^(.*?(?: m))(?:[，。]|$)/);
+      const size = ((rect as SVGRectElement).dataset.info ?? '').match(/^(.*?(?: m))(?:[，。]|$)/);
       if (size) {
         const measure = document.createElement('span');
         measure.className = 'size';
         measure.textContent = size[1];
-        details.textContent = rect.dataset.info.slice(size[0].length).trim();
+        details.textContent = ((rect as SVGRectElement).dataset.info ?? '').slice(size[0].length).trim();
         tip.replaceChildren(heading, measure, details);
       } else {
-        details.textContent = rect.dataset.info;
+        details.textContent = (rect as SVGRectElement).dataset.info ?? '';
         tip.replaceChildren(heading, details);
       }
       tip.hidden = false;
@@ -254,9 +254,9 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
     rect.addEventListener('click', showTip);
   }
   element('blend').addEventListener('input', event => {
-    const value = Number(event.target.value);
-    element('original').hidden = value === 0;
-    element('original').style.opacity = value / 100;
-    element('percent').value = value + '%';
+    const value = Number((event.target as HTMLInputElement).value);
+    element('original')!.hidden = value === 0;
+    element('original')!.style.opacity = String(value / 100);
+    (element('percent') as HTMLInputElement).value = value + '%';
   });
 }

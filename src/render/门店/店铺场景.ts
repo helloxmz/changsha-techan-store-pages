@@ -335,9 +335,16 @@ export function renderStoreModel({
     }
   }
 
-  interface ShelvesOptions {slanted?: boolean; columns?: number; openBottom?: number; grid?: boolean; [key: string]: any}
+  interface ShelvesGrid {
+    panelThickness: number; clearWidth: number; columns: number;
+    rows?: number; clearHeight?: number; [key: string]: any;
+  }
+  interface ShelvesOptions {
+    slanted?: boolean; columns?: number; openBottom?: number;
+    grid?: ShelvesGrid | false; [key: string]: any;
+  }
   function displayShelves(x: number, y: number, w: number, d: number, left: boolean, parent: any, detail?: string,
-    {slanted = false, columns = 1, openBottom = 0, grid = false}: ShelvesOptions = {}) {
+    {slanted = false, columns = 1, openBottom = 0, grid = false as ShelvesGrid | false}: ShelvesOptions = {}) {
     const back = left ? x : x+w-5;
     const backPanel = block(back,y,5,d,lowerHeight,upperHeight,wood,parent,detail);
     cabinetFinishRoles.set(backPanel.material, "displayBack");
@@ -1534,9 +1541,10 @@ export function renderStoreModel({
   };
 
   // 整组位移：二分出"全组都合法"的最大比例后应用。
-  function moveGroupBy(members, dx, dy) {
-    const group = new Set(members);
-    const origins = new Map(members.map(f => [f, {x: f.x + f.w / 2, y: f.y + f.d / 2}]));
+  function moveGroupBy(members: Fixture[], dx: number, dy: number) {
+    const group = new Set<Fixture>(members);
+    const origins = new Map<Fixture, {x: number; y: number}>(
+      members.map(f => [f, {x: f.x + f.w / 2, y: f.y + f.d / 2}]));
     const fits = t => members.every(f => {
       const o = origins.get(f);
       return isFreeCenter(f, o.x + dx * t, o.y + dy * t, group);
@@ -1902,7 +1910,7 @@ export function renderStoreModel({
         dragFixture = {
           id: event.pointerId, fixture: picked, x: event.clientX, y: event.clientY,
           moved: false, panelAt: 0, before: fixtureSnapshot(),
-          members, origins, set: new Set(members),
+          members, origins, set: new Set<Fixture>(members),
           startPlan: point ? {x: toPlanX(point.x), y: toPlanY(point.z)} : {x: 0, y: 0},
           origin: {x: picked.x + picked.w / 2, y: picked.y + picked.d / 2},
           lastValid: {x: picked.x + picked.w / 2, y: picked.y + picked.d / 2},
@@ -2118,7 +2126,7 @@ export function renderStoreModel({
   // 快捷键：Ctrl/Cmd+Z 撤销，Shift+Z 或 Y 重做；方向键 5 cm、Shift 1 cm；Esc 取消；Delete 移出。
   let nudgeHistoryAt = 0;
   addEventListener('keydown', event => {
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement)?.tagName)) return;
     const meta = event.metaKey || event.ctrlKey;
     if (meta && event.key.toLowerCase() === 'z') {
       event.preventDefault();
@@ -2273,8 +2281,8 @@ export function renderStoreModel({
   function applyFinishPalette() {
     const materials = presets.get(controls.getSnapshot().palette)?.materials ?? {};
     const palette = Object.fromEntries(Object.entries(materials).filter(([role]) => finishRoles[role])
-      .map(([role, config]) => [finishRoles[role], config.baseColor]));
-    const roleColors = Object.fromEntries(Object.entries(materials).map(([role, config]) => [role, config.baseColor]));
+      .map(([role, config]) => [finishRoles[role], (config as Record<string, unknown>).baseColor]));
+    const roleColors = Object.fromEntries(Object.entries(materials).map(([role, config]) => [role, (config as Record<string, unknown>).baseColor]));
     for (const [material, original] of finishMaterials) {
       const config = {...materials[original.baseRole], ...materials[original.role]};
       material.color.set(config.baseColor ?? original.color);

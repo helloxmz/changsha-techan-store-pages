@@ -136,7 +136,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 新增文件一律 `.ts` / `.tsx`；`index.html` 入口指向 `src/App.ts`。
 - 相对导入**不带扩展名**（`from '../data/读取数据'`），由 bundler 解析；不要写 `.js` 后缀。
 - 类型检查：`npm run typecheck`（`tsc --noEmit`）。`npm run build` 走 Vite，不做类型检查，所以**构建通过不代表类型正确**。
-- 现状（诚实记录）：`npm run typecheck` 从 221 降到 **38**（阶段 0 进行中）。剩余主要在 `店铺场景.ts` 的绘制函数内部（`displayShelves` 选项、`origins` 映射、`isPlaced` 签名等）。`npm run lint` 0 error、`npm run build` 通过、八套回归 113 项全过。阶段 0 完成的标准是 typecheck 归零后再进入阶段 1（组件化）。
+- **`npm run typecheck` 已归零**（从 221 逐步收敛到 0）。`npm run lint` 0 error、`npm run build` 通过、八套回归 113 项全过。进入阶段 1（组件化）。
 - 继续收敛的顺序：`平面绘制.ts` → `编辑器/*` → `结构/*` → 最后 `店铺场景.ts`（建议按绘制函数逐个加类型，一次一个函数并跑回归）。**不要**用整文件 `@ts-nocheck` 或全量 `as any` 制造零错误。
 - **不接受**用整文件 `// @ts-nocheck` 或全量 `as any` 制造"零错误"假象；宁可保留错误并逐步收敛。
 

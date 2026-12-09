@@ -1,3 +1,5 @@
+import type {Fixture, StoreData} from '../../../types';
+
 // 布局计算：吸附、包围盒、碰撞、净距与摘要。纯函数，不碰场景对象，
 // 换一家门店只要换 storeData 就能复用。
 
