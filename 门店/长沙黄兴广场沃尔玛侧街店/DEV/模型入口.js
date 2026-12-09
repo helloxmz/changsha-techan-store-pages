@@ -1,4 +1,4 @@
-import {mountModelPage} from '../../../src/ModelPage.jsx';
+import {mountModelPage} from '../../../src/pages/ModelPage.jsx';
 import {loadDesign, showDataError, openPreferences} from '../../../数据/读取数据.js';
 
 const storeName = decodeURIComponent(location.pathname.split('/').at(-2));

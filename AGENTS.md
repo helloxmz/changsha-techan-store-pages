@@ -8,7 +8,7 @@
 
 - 在项目根目录运行 `./start.sh`。脚本通过 Vite 启动本地开发服务，React 插件提供 Fast Refresh。打开终端显示的地址。手动启动可运行 `npm ci` 再运行 `npm run dev`。
 - Vite 入口共 6 处：`index.html`、`组件库/index.html`、`产品库/index.html`、`门店/<店>/模型.html`、`门店/<店>/平面.html`，以及 `门店/<店>/DEV/` 下两个旧链接跳转页。保留现有 URL 和仓库子路径。模型和平面图分别使用 `模型入口.js`、`平面入口.js`，避免在中文路径页面重新引入 Vite 的内联模块代理。
-- HTML 只做入口：`doctype`、`meta`、`title`、`#app`、一行模块脚本。样式放 `src/*.css` 并在对应 JSX/JS 里 `import`，不写内联 `<style>` 或业务 `<script>`；`file://` 提示统一走 `src/dev-guard.js`。
+- HTML 只做入口：`doctype`、`meta`、`title`、`#app`、一行模块脚本。样式放 `src/styles/*.css` 并在对应 JSX/JS 里 `import`，不写内联 `<style>` 或业务 `<script>`；`file://` 提示统一走 `src/lib/dev-guard.js`。
 - `npm run build` 生成 `dist/`，`npm run preview` 用于本地查看构建结果。GitHub Pages 的来源为 GitHub Actions，由 `.github/workflows/pages.yml` 构建并发布 `dist/`。
 
 ## Three.js 技能
@@ -75,7 +75,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 ## 布局编辑器（?edit）
 
 - 入口：首页门店卡片「编辑 3D 布局」→ `门店/<店>/模型.html?edit`；模型页工具栏「布局编辑」可切换进出。
-- 分工：`src/ModelPage.jsx` 管面板、选中状态与工具栏；`DEV/店铺场景.js` 管命中、拖动、碰撞、对齐、撤销与草稿序列化。新交互经 `controls.actions.*` 暴露，不要在 React 里直接改场景对象。
+- 分工：`src/pages/ModelPage.jsx`（页面）+ `src/state/modelControls.js`（状态）+ `src/components/editor/*`（面板）管交互；`DEV/店铺场景.js` 管命中、拖动、碰撞、对齐、撤销与草稿序列化。新交互经 `controls.actions.*` 暴露，不要在 React 里直接改场景对象。
 - 单位：平面坐标 1 单位 ≈ 3.93 mm（x）/ 3.73 mm（y），基准是 `stores.layout.scale`（每米单位数）。所有"米"的显示、吸附步长、碰撞与净空容差都要经 scale 换算，不要按 1000 直接除。
 - fixtures 数据：`x/y` 是**未旋转矩形的左下角**，不是中心；`rot` 可选（0/90/180/270），缺省朝向由绘制代码按 kind 与 `side` 决定。保存时按构件上的 `rawKeys` 只写回原有或被编辑的键，避免把组件标准规格固化进明细。
 - 碰撞：平面相交 **且** 垂直区间重叠超过 2 cm 才算重叠。底标高见 `BASE_ELEVATION`（upper 0.70、vacuum 0.84、drip-tray 0.23）；`ACCESSORY_KINDS`（接油槽）与 `WALL_FINISH_KINDS`（长沙主题墙）豁免。
@@ -96,6 +96,23 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 落盘：草稿只在浏览器 `localStorage`（键 `changsha-store:database-draft`），**不会自动改项目里的 sqlite**。本地开发可用编辑器里的「写入项目数据库」，经 Vite 中间件 `POST /__write-database` 写回 `数据/门店设计.sqlite`（仅 `apply: 'serve'`，校验 SQLite 魔数与最小体积）；生产构建没有这条通道。写回前会先固化当前布局，避免把旧草稿写进文件。
 - 验收：`npm run build` 加 `./测试/回归/运行.sh`（七套交互断言，见 `测试/回归/README.md`）。改动选中、拖动或碰撞代码后必须全套重跑——这类重构曾三次误删依赖函数（`setSelectionTint`、`alignToGuides`、`lastBlocker`），导致选中与拖动整体失效，而构建始终通过。
 
+## src 目录约定
+
+`src/` 按职责分目录，不再平铺。这套分层对齐 [interior-designer](https://github.com/AakashSanganiNeu/interior-designer) 的 `components/ models/ state/ styles/ utils/` 与 [Home_View](https://github.com/lohith9/Home_View) 的 `components/ pages/ store/ engine/ hooks/`：
+
+```
+src/
+  pages/        Home · ModelPage · PlanPage · Catalog（每个 Vite 入口一个页面）
+  components/   ModelCanvas（R3F 画布）；editor/ 放编辑器面板
+  state/        modelControls（模型页状态容器，页面与场景通过它交换状态）
+  styles/       每个页面或组件模块一份 CSS，由对应模块 import
+  lib/          dev-guard 之类的横切小工具
+```
+
+- 新增页面放 `pages/`，新增面板或画布组件放 `components/`（编辑器相关进 `components/editor/`），状态容器放 `state/`，样式放 `styles/`。不要在 `src/` 根目录再加业务文件。
+- 单文件职责：页面只做布局与状态绑定；交互逻辑放组件；状态与动作放 `state/`。`ModelPage.jsx` 曾把状态容器、三个面板和页面写在同一个 500 行文件里，已按此拆分。
+- 跨目录引用注意相对深度：`pages/**` 与 `components/**` 引用 `数据/`、`组件库/` 都是 `../../`，`components/editor/**` 是 `../../../`。
+
 ## React 与 React Three Fiber 开发参考
 
 后续 React 开发须先对照以下三个项目，按功能参考其结构，并在涉及 3D 的改动中核对当前 Three.js 与 R3F 版本。
@@ -106,8 +123,8 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 | [Home_View](https://github.com/lohith9/Home_View) | 平面图和 3D 共用一份设计数据，界面状态与门店设计数据分开。SQLite 是门店数据来源。 |
 | [pmndrs/react-three-examples](https://github.com/pmndrs/react-three-examples) | R3F 场景组件、WebGPU 与 TSL 后期处理、按需渲染和 Pages 子路径部署。核对示例 API 与本项目安装版本。 |
 
-- 页面和表单由 React 管理。`src/ModelPage.jsx` 通过状态和动作接口管理视角、配色、图层、写实增强、布局编辑（选中与多选、对齐、撤销、数值定位）及工具栏提示。场景需要更新店内总高等标签时，走同一状态接口，避免用 DOM 查询或直接修改 React 管理的节点。
-- `src/ModelCanvas.jsx` 负责 R3F 画布和按需绘制。Three.js 模块负责几何、材质、相机拖动、缩放与拾取。相机拖动和逐帧数据留在渲染层。保留 WebGPU 优先和 DPR 上限 2。
+- 页面和表单由 React 管理。`src/pages/ModelPage.jsx` 与 `src/state/modelControls.js` 通过状态和动作接口管理视角、配色、图层、写实增强、布局编辑（选中与多选、对齐、撤销、数值定位）及工具栏提示。场景需要更新店内总高等标签时，走同一状态接口，避免用 DOM 查询或直接修改 React 管理的节点。
+- `src/components/ModelCanvas.jsx` 负责 R3F 画布和按需绘制。Three.js 模块负责几何、材质、相机拖动、缩放与拾取。相机拖动和逐帧数据留在渲染层。保留 WebGPU 优先和 DPR 上限 2。
 - 首页使用惰性加载的 iframe，门店卡片进入视口后自动显示交互式 3D。组件缩略图按数据库资源版本、门店、组件 ID 和样式在当前页面会话内缓存。筛选后重新显示同一组件时复用缓存，样式变化使用对应的新预览。
 - 保留 SQLite 读取、草稿保存与发布流程（含 `fixtures` 与 `component_usage` 的草稿写入）。涉及共享场景、布局或预览时，验收首页自动预览、完整模型、平面图、产品库、组件详情和缩略图。分别记录构建和浏览器实测结果。
 

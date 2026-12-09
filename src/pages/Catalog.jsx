@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
-import './dev-guard.js';
+import '../lib/dev-guard.js';
 import {createRoot} from 'react-dom/client';
-import {loadDesign, saveComponentDraft} from '../数据/读取数据.js';
+import {loadDesign, saveComponentDraft} from '../../数据/读取数据.js';
 
 const modelUrl = store => '../门店/' + encodeURIComponent(store) + '/模型.html';
 const previewUrl = (store, id) => modelUrl(store) + '?component-preview=' + encodeURIComponent(id);

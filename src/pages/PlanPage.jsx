@@ -1,6 +1,6 @@
 import {createRoot} from 'react-dom/client';
-import './plan.css';
-import './dev-guard.js';
+import '../styles/plan.css';
+import '../lib/dev-guard.js';
 import {flushSync} from 'react-dom';
 
 function PlanPage() {

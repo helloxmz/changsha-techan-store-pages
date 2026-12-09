@@ -1,0 +1,116 @@
+import {useEffect, useSyncExternalStore} from 'react';
+import {createRoot} from 'react-dom/client';
+import {flushSync} from 'react-dom';
+import {createModelControls, layers} from '../state/modelControls.js';
+import {FinishPresetEditor} from '../components/editor/FinishPresetEditor.jsx';
+import {SpatialAnchors} from '../components/editor/SpatialAnchors.jsx';
+import {LayoutEditor} from '../components/editor/LayoutEditor.jsx';
+import '../styles/model-page.css';
+import '../styles/editor.css';
+
+function ModelPage({controls}) {
+  const state = useSyncExternalStore(controls.subscribe, controls.getSnapshot);
+  const actions = controls.actions;
+  useEffect(() => {
+    if (!state.message) return undefined;
+    const timer = setTimeout(() => controls.update({message: ''}), 2600);
+    return () => clearTimeout(timer);
+  }, [state.message, controls]);
+
+  // 标题跟随门店，便于一个站点承载多家店。
+  useEffect(() => {
+    if (state.storeName) document.title = state.storeName + ' · 3D 模型';
+  }, [state.storeName]);
+
+  // 布局改动后自动存草稿：避免忘点保存就关页面。
+  useEffect(() => {
+    if (!state.layoutDirty || !state.ready || state.busy) return undefined;
+    const timer = setTimeout(async () => {
+      try {
+        await controls.actions.saveLayout();
+        // 自动保存不弹 Toast，只在面板状态行留个时间，避免打扰。
+        controls.update({autosaveAt: Date.now()});
+      } catch (error) {
+        controls.update({message: '自动保存失败：' + error.message});
+      }
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [state.layoutDirty, state.ready, state.busy, state.fixtures, controls]);
+
+  // 有未保存改动时，离开页面前提示。
+  useEffect(() => {
+    if (!state.layoutDirty) return undefined;
+    const warn = event => { event.preventDefault(); event.returnValue = ''; };
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [state.layoutDirty]);
+  return (
+<main>
+<header><a className="home-link" href="../../index.html"><span aria-hidden="true">←&nbsp;</span>返回门店首页</a><h1>{state.storeName || '门店'}</h1><p>{state.editing ? '布局编辑 · 改动写入本地草稿' : '3D 摆位模型'}　<a href="平面.html">查看平面图</a>　<a href="../../组件库/index.html">组件库</a></p></header>
+<div className="model-tools">
+<div className="toolbar" role="group" aria-label="模型视图">
+<SpatialAnchors controls={controls} disabled={!state.ready || state.busy} captureId={state.anchorCaptureId} />
+<label htmlFor="finish-palette">装修配色</label>
+<select value={state.palette} disabled={!state.ready} onChange={event => actions.palette(event.target.value)} id="finish-palette" aria-label="装修配色">
+  {state.presets.map(preset => <option key={preset.style.id} value={preset.style.id}>{preset.style.name}</option>)}
+  {state.preview && <option value=":preview">预览 · {state.preview.style.name}</option>}
+</select>
+{[['overview', '斜视'], ['entrance', '入口'], ['rear', '店尾'], ['top', '俯视']].map(([id, label]) =>
+  <button type="button" key={id} disabled={!state.ready} aria-pressed={state.view === id} onClick={() => actions.view(id)}>{label}</button>)}
+<button type="button" disabled={!state.ready} aria-pressed={state.pan}
+  onClick={() => controls.update({pan: !state.pan})}>平移</button>
+<button type="button" disabled={!state.ready} onClick={() => actions.zoom(1 / 1.2)}>放大</button>
+<button type="button" disabled={!state.ready} onClick={() => actions.zoom(1.2)}>缩小</button>
+<label><input type="checkbox" checked={state.enhanced} disabled={!state.ready || state.busy}
+  onChange={event => actions.enhance(event.target.checked)} /> 写实增强</label>
+<button type="button" disabled={!state.ready} aria-pressed={state.editing}
+  onClick={() => actions.setEditing(!state.editing)}>布局编辑</button>
+<span role="status">{state.backend && '渲染器：' + state.backend}</span>
+<span role="status">{state.message}</span>
+</div>
+<div className="toolbar toolbar-secondary">
+<div className="toolbar-group" role="group" aria-label="模型图层">
+{Object.entries(layers).map(([id, label]) =>
+  id === 'left-wall' || id === 'right-wall'
+    ? <button type="button" key={id} disabled={!state.ready} aria-pressed={state.toggles[id]}
+        onClick={() => actions.layer(id, !state.toggles[id])}>{label}</button>
+    : <label key={id}><input type="checkbox" checked={state.toggles[id]} disabled={!state.ready}
+    onChange={event => actions.layer(id, event.target.checked)} /> {id === 'room-height' ? `${label} ${state.roomHeight.toFixed(2)} m` : label}</label>)}
+</div>
+<FinishPresetEditor controls={controls} state={state} />
+</div>
+</div>
+<div className={state.editing ? 'workspace workspace--editing' : 'workspace'}
+  onDragOver={event => {
+    if (!state.editing) return;
+    if (!event.dataTransfer.types.includes('text/x-store-component')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }}
+  onDrop={event => {
+    if (!state.editing) return;
+    const id = event.dataTransfer.getData('text/x-store-component');
+    if (!id) return;
+    event.preventDefault();
+    controls.actions.dropComponent(id, event.clientX, event.clientY);
+  }}>
+<div id="viewport" aria-label="可旋转的门店三维模型">
+  <output id="tip" hidden></output>
+  {(state.dragMeasure ?? []).map((item, index) => <span key={index}
+    className={'measure measure--' + item.tone}
+    style={{left: item.x + 'px', top: item.y + 'px'}}>{item.text}</span>)}
+</div>
+{state.editing && <LayoutEditor controls={controls} state={state} />}
+</div>
+{state.message && <div className="toast" role="status">{state.message}</div>}
+<p id="status">拖动旋转。开启「平移」后拖动画面，也可按住 Shift 拖动。选择视角可重新居中。滚轮缩放，点击构件查看尺寸。橙色 P 为插座，紫色 C 为摄像头。墙体采用剖切表达，设备安装标高与未指定柜高为示意。左右沿墙组合柜为 0.70 m 带门底柜加 1.45 m 展示上柜，总高 2.15 m。</p>
+</main>
+  );
+}
+
+export function mountModelPage(host, initial) {
+  const controls = createModelControls(initial);
+  const root = createRoot(host);
+  flushSync(() => root.render(<ModelPage controls={controls} />));
+  return controls;
+}

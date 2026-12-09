@@ -1,9 +1,9 @@
 import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import '../src/dev-guard.js';
+import '../src/lib/dev-guard.js';
 import {createRoot} from 'react-dom/client';
 import {products} from './产品清单.js';
 import {modelIds} from './商品模型选项.js';
-import '../src/catalog.css';
+import '../src/styles/catalog.css';
 import './列表.css';
 
 const ProductPreview = lazy(() => import('./模型预览.jsx'));

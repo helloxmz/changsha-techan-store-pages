@@ -6,7 +6,7 @@ import {createMachineDrawer} from '../../../组件库/绘制设备.js';
 import {createWallDrawer} from '../../../组件库/绘制长沙墙面.js';
 import {createCatalogAppearance} from '../../../组件库/模型样式.js';
 import {createLayoutGeometry} from './布局计算.js';
-import {mountModelCanvas} from '../../../src/ModelCanvas.jsx';
+import {mountModelCanvas} from '../../../src/components/ModelCanvas.jsx';
 
 export function renderStoreModel({controls, THREE, renderer, backend, loadEnhancedRendering, storeData, componentCatalog, finishPresets, modelPreferences}) {
   const resolveFixture = createFixtureResolver(componentCatalog);
