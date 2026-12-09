@@ -1169,6 +1169,7 @@ export function renderStoreModel({
   }
 
   function selectFixture(f, additive = false) {
+    const previous = new Set(selection);
     setHover(null);
     if (!f) selection.clear();
     else if (additive) {
@@ -1179,6 +1180,9 @@ export function renderStoreModel({
       selection.add(f);
     }
     edit.selected = f && selection.has(f) ? f : (selection.size ? [...selection].at(-1) : null);
+    // 派发选中变化：离开的柜体收到 false，进入的收到 true。
+    for (const item of previous) if (!selection.has(item)) notifyFixture(item, 'onSelect', false);
+    for (const item of selection) if (!previous.has(item)) notifyFixture(item, 'onSelect', true);
     if (edit.selected) setSelectionTint(true);
     controls.update({
       selectedFixture: edit.selected ? summarize(edit.selected) : null,
@@ -1395,8 +1399,28 @@ export function renderStoreModel({
   };
 
   let hoveredFixture = null;
+  // 按柜体的交互订阅：柜体组件注册自己的回调，场景在悬停/选中时派发。
+  // 这样每加一个柜体的独立交互，只改组件，不必碰中央状态机。
+  type FixtureHooks = {onHover?: (hovered: boolean) => void; onSelect?: (selected: boolean) => void};
+  const fixtureHooks = new Map<Fixture, Set<FixtureHooks>>();
+  function notifyFixture(fixture: Fixture | null, event: keyof FixtureHooks, value: boolean) {
+    if (!fixture) return;
+    for (const hooks of fixtureHooks.get(fixture) ?? []) hooks[event]?.(value);
+  }
+  function subscribeFixture(fixture: Fixture, hooks: FixtureHooks) {
+    const set = fixtureHooks.get(fixture) ?? new Set<FixtureHooks>();
+    set.add(hooks);
+    fixtureHooks.set(fixture, set);
+    return () => {
+      set.delete(hooks);
+      if (!set.size) fixtureHooks.delete(fixture);
+    };
+  }
+
   function setHover(fixture) {
     if (hoveredFixture === fixture) return;
+    notifyFixture(hoveredFixture, 'onHover', false);
+    notifyFixture(fixture, 'onHover', true);
     const restore = target => {
       if (!target || target === edit.selected) return;
       fixtureGroups.get(target)?.traverse(item => {
@@ -1422,6 +1446,11 @@ export function renderStoreModel({
     }
   }
 
+  controls.actions.subscribeFixture = (id, hooks) => {
+    const fixture = storeData.fixtures.find(item => item.id === id);
+    if (!fixture) return () => {};
+    return subscribeFixture(fixture, hooks);
+  };
   controls.actions.hoverFixture = id => {
     setHover(id ? storeData.fixtures.find(item => item.id === id) ?? null : null);
   };
@@ -2362,7 +2391,10 @@ export function renderStoreModel({
     renderer, scene, camera, host, dpr: fullPixelRatio,
     renderFrame: renderModelFrame,
     children: componentFixtures.map(f =>
-      createElement(FixtureView, {key: f.id, data: f, build: buildFixtureGroup, layer: fixtureLayer})),
+      createElement(FixtureView, {
+        key: f.id, data: f, build: buildFixtureGroup, layer: fixtureLayer,
+        subscribe: controls.actions.subscribeFixture,
+      })),
     redraw(advance) {
       if (disposed) return;
       advanceModelFrame = advance;
