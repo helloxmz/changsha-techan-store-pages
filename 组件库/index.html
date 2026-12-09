@@ -8,14 +8,6 @@
 </head>
 <body>
   <div id="app"></div>
-  <script>
-  if (location.protocol === 'file:') {
-    const notice = document.createElement('p');
-    notice.setAttribute('role', 'status');
-    notice.textContent = '请在项目目录运行 npm run dev，或构建后运行 npm run preview，再打开终端显示的网址。';
-    document.getElementById('app').before(notice);
-  }
-</script>
   <script type="module" src="../src/Catalog.jsx"></script>
 </body>
 </html>

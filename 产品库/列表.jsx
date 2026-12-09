@@ -1,4 +1,5 @@
 import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import '../src/dev-guard.js';
 import {createRoot} from 'react-dom/client';
 import {products} from './产品清单.js';
 import {modelIds} from './商品模型选项.js';

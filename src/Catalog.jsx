@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import './dev-guard.js';
 import {createRoot} from 'react-dom/client';
 import {loadDesign, saveComponentDraft} from '../数据/读取数据.js';
 
