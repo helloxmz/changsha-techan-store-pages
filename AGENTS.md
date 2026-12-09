@@ -140,6 +140,8 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - **组件化阶段 1、2 已完成**：`mountModelCanvas` 支持 `children`；`src/render/门店/组件/Fixture.tsx` 的 `FixtureView` 接管**除岛台外的全部 22 个柜体**，门头/小仓库（无 componentId）与岛台仍走命令式路径。截图哈希与迁移前逐像素一致。
 - **组件化柜体挂载后必做三件事**（少一件都会静默出错）：`applyFinishPalette()`（否则不着色，看起来像整体色偏）、`applyShadowFlags()`（否则不投影）、`publishFixtures(false)`（否则不进构件列表）。
 - 柜体挂在 `fixtureLayer`（场景中「原先画柜体」的位置）而不是直接挂 scene，保持透明材质的混合次序。
+- **阶段 3（招牌/小仓库/墙体组件化）评估后不做**：它们的返回值被命令式构建同步依赖（`storageFront` 供左墙分段、`signArt` 供抽屉画 logo），且各只有一个实例、无状态、外观已由 `layout` 数据驱动，组件化收益为零。
+- **阶段 4a 的技术前提**：R3F 事件只派发给它自己实例树里的对象，而柜体是命令式加进 `fixtureLayer` 的，`onPointerOver` 不会触发。要么改回 `<primitive>`（破坏渲染顺序），要么保留中央 raycast 拾取、由组件暴露回调。推荐后者。
 - 继续收敛的顺序：`平面绘制.ts` → `编辑器/*` → `结构/*` → 最后 `店铺场景.ts`（建议按绘制函数逐个加类型，一次一个函数并跑回归）。**不要**用整文件 `@ts-nocheck` 或全量 `as any` 制造零错误。
 - **不接受**用整文件 `// @ts-nocheck` 或全量 `as any` 制造"零错误"假象；宁可保留错误并逐步收敛。
 
