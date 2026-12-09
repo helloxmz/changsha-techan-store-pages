@@ -6,7 +6,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function findTarget() {
   for (let i = 0; i < 60; i++) {
     const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json().catch(() => []);
-    const page = list.find(t => t.type === 'page' && decodeURI(t.url).includes('模型.html'));
+    const page = list.find(t => t.type === 'page' && (t.url.includes('page=model') || decodeURI(t.url).includes('模型.html')));
     if (page) return page;
     await sleep(300);
   }
@@ -192,7 +192,7 @@ check('刷新后数量保持', state.fixtures.length === savedCount, `${state.fi
 check('刷新后无重叠', (await cdp.eval('JSON.stringify(window.__storeEditor.actions.debugOverlaps())')) === '[]');
 
 // ── 8. 组件库用量随草稿更新 ──────────────────────────
-await cdp.send('Page.navigate', {url: `${BASE}/组件库/index.html`});
+await cdp.send('Page.navigate', {url: `${BASE}/?page=catalog`});
 await sleep(4000);
 const usageText = await cdp.eval(`document.body.innerText`);
 const sideTableLine = (usageText.match(/单柱小桌[\s\S]{0,40}/) ?? [''])[0].replace(/\s+/g, ' ');

@@ -1,4 +1,4 @@
-import {THREE} from '../渲染/浏览器入口.js';
+import {THREE} from '../../render/浏览器入口.js';
 import {createProductModel} from './商品模型.js';
 
 export function createProductScene(product) {

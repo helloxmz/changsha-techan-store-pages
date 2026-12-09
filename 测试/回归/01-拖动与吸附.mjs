@@ -8,7 +8,7 @@ async function findTarget() {
   for (let i = 0; i < 60; i++) {
     try {
       const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-      const page = list.find(t => t.type === 'page' && decodeURI(t.url).includes('模型.html'));
+      const page = list.find(t => t.type === 'page' && (t.url.includes('page=model') || decodeURI(t.url).includes('模型.html')));
       if (page) return page;
     } catch {}
     await sleep(300);

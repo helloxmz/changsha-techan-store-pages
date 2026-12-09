@@ -1,4 +1,4 @@
-import {createFixtureResolver} from '../../组件库/解析组件.js';
+import {createFixtureResolver} from '../../domain/components/解析组件.js';
 import {createLayoutGeometry} from './门店布局计算.js';
 
 export function renderPlan(storeData, componentCatalog) {

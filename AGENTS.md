@@ -7,8 +7,9 @@
 ## 本地开发与部署
 
 - 在项目根目录运行 `./start.sh`。脚本通过 Vite 启动本地开发服务，React 插件提供 Fast Refresh。打开终端显示的地址。手动启动可运行 `npm ci` 再运行 `npm run dev`。
-- Vite 入口共 6 处：`index.html`、`组件库/index.html`、`产品库/index.html`、`门店/<店>/模型.html`、`门店/<店>/平面.html`，以及 `门店/<店>/DEV/` 下两个旧链接跳转页。保留现有 URL 和仓库子路径。模型和平面图分别使用 `模型入口.js`、`平面入口.js`，避免在中文路径页面重新引入 Vite 的内联模块代理。
-- 渲染器是**共享**的：`渲染/门店/` 下存放 店铺场景、平面绘制、门店布局计算与 `编辑器/`，门店目录只剩两个 HTML 与两个入口，不再携带渲染代码副本。新增门店 = 一条 `stores` 记录 + 24 行左右的 fixtures + 一个只含入口的目录；已用"只有 HTML + 入口、无代码副本"的第二家店实测通过。
+- **单入口**：整个站点只有一个 `index.html`，加载 `src/App.jsx`，按查询参数分发：
+  `?page=home|model|plan|catalog|products`，门店用 `?store=<门店名>`，`edit` / `component-preview` / `store-preview` 等参数原样透传。`渲染/`、`组件库/`、`产品库/`、`门店/` 四个目录已全部并入 `src/` 并删除，仓库顶层只剩 `src/`、`数据/`、`测试/`、`index.html` 与配置。
+- 新增门店 = **一条 `stores` 记录 + 若干 `fixtures` 记录**，不再需要任何目录或 HTML。已用只插数据的方式实测：新店按自己的层高、轮廓、招牌文字正常出图。
 - HTML 只做入口：`doctype`、`meta`、`title`、`#app`、一行模块脚本。样式放 `src/styles/*.css` 并在对应 JSX/JS 里 `import`，不写内联 `<style>` 或业务 `<script>`；`file://` 提示统一走 `src/lib/dev-guard.js`。
 - `npm run build` 生成 `dist/`，`npm run preview` 用于本地查看构建结果。GitHub Pages 的来源为 GitHub Actions，由 `.github/workflows/pages.yml` 构建并发布 `dist/`。
 
@@ -75,9 +76,9 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 ## 布局编辑器（?edit）
 
-- 入口：首页门店卡片「编辑 3D 布局」→ `门店/<店>/模型.html?edit`；模型页工具栏「布局编辑」可切换进出。
-- 分工：`src/pages/ModelPage.jsx`（页面）+ `src/state/modelControls.js`（状态）+ `src/components/editor/*`（面板）管交互；`DEV/店铺场景.js` 管门店几何、命中、拖动状态机与撤销；可复用的计算与指示在 `DEV/编辑器/`。新交互经 `controls.actions.*` 暴露，不要在 React 里直接改场景对象。
-- `DEV/编辑器/` 三个工厂，新增门店可直接复用（都靠注入依赖，不碰门店几何）：
+- 入口：首页门店卡片「编辑 3D 布局」→ `?page=model&store=<店>&edit`；模型页工具栏「布局编辑」可切换进出。
+- 分工：`src/pages/ModelPage.jsx`（页面）+ `src/state/modelControls.js`（状态）+ `src/components/editor/*`（面板）管交互；`src/render/门店/店铺场景.js` 管门店几何、命中、拖动状态机与撤销；可复用的计算与指示在 `src/render/门店/编辑器/`。新交互经 `controls.actions.*` 暴露，不要在 React 里直接改场景对象。
+- `src/render/门店/编辑器/` 三个工厂，新增门店可直接复用（都靠注入依赖，不碰门店几何）：
   - `布局计算.js` — `createLayoutMath({storeData, isPlaced})`：单位换算、吸附步长、包围盒、碰撞、贴合、净距、摘要
   - `指示.js` — `createIndicatorLayer({THREE, scene, camera, surface, renderer, storeData, previewComponent, X, Z, math, isPlaced, getSelected})`：参考线、网格、落点轮廓、整组包围框、净距标签
   - `落盘.js` — `createFixtureStore({storeData})`：序列化与草稿保存
@@ -119,12 +120,17 @@ src/
   state/        modelControls（模型页状态容器，页面与场景通过它交换状态）
   styles/       每个页面或组件模块一份 CSS，由对应模块 import
   lib/          跨模块工具：dev-guard、thumbnails（缩略图队列与缓存）
+  entry/        单入口分发后的页面入口：model（3D）、plan（平面）
+  render/       Three.js 层：浏览器入口、画质增强、空间锚点
+    门店/        店铺场景、平面绘制、门店布局计算、编辑器/、结构/
+  domain/       领域绘制与数据：components/（柜体、设备、墙面、样式、解析）、products/（商品模型与清单）
 ```
 
 - 新增页面放 `pages/`，新增面板或画布组件放 `components/`（编辑器相关进 `components/editor/`），状态容器放 `state/`，样式放 `styles/`。不要在 `src/` 根目录再加业务文件。
 - 单文件职责：页面只做布局与状态绑定；交互逻辑放组件；状态与动作放 `state/`。`ModelPage.jsx` 曾把状态容器、三个面板和页面写在同一个 500 行文件里，`Catalog.jsx` 曾同时装着缩略图引擎和三个组件，均已按此拆分。
 - 改目录或改样式后必须跑第 8 套「页面冒烟」：模型页回归全过也可能别的页面已经白屏或缩略图不生成。
-- 跨目录引用注意相对深度：`pages/**` 与 `components/**` 引用 `数据/`、`组件库/` 都是 `../../`，`components/editor/**` 是 `../../../`。
+- 跨目录引用注意相对深度：`pages/**`、`components/**`、`domain/**` 引用 `数据/` 都是 `../../`，`components/*/**` 与 `render/门店/**` 是 `../../../`，`render/门店/编辑器/**` 是 `../../../../`。
+- 门店相关页面不再按门店分目录：样式与逻辑共用一份，差异全部来自 SQLite。加门店只插数据，不要新建目录。
 
 ## React 与 React Three Fiber 开发参考
 

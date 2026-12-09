@@ -1,12 +1,12 @@
 import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react';
-import '../src/lib/dev-guard.js';
+import '../lib/dev-guard.js';
 import {createRoot} from 'react-dom/client';
-import {products} from './产品清单.js';
-import {modelIds} from './商品模型选项.js';
-import '../src/styles/catalog.css';
-import './列表.css';
+import {products} from '../domain/products/产品清单.js';
+import {modelIds} from '../domain/products/商品模型选项.js';
+import '../styles/catalog.css';
+import '../styles/products.css';
 
-const ProductPreview = lazy(() => import('./模型预览.jsx'));
+const ProductPreview = lazy(() => import('../components/products/ModelPreview.jsx'));
 
 function PreviewDialog({product, onClose}) {
   const dialog = useRef(null);
@@ -66,8 +66,8 @@ function ProductList() {
   return <main>
     <header>
       <nav aria-label="门店导航">
-        <a href="../index.html">← 返回门店首页</a>
-        <a href="../组件库/index.html">门店组件库</a>
+        <a href="?page=home">← 返回门店首页</a>
+        <a href="?page=catalog">门店组件库</a>
       </nav>
       <h1>产品组件库</h1>
       <p>有 3D 预览的卡片可直接拖动旋转，点击商品名称查看详情。</p>

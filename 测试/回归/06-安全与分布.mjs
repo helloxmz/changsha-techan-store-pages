@@ -4,7 +4,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:5174';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-const page = list.find(t => t.type === 'page' && decodeURI(t.url).includes('模型.html'));
+const page = list.find(t => t.type === 'page' && (t.url.includes('page=model') || decodeURI(t.url).includes('模型.html')));
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise(r => ws.onopen = r);
 let seq = 0;

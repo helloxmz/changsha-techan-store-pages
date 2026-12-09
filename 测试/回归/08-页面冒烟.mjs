@@ -35,10 +35,10 @@ await send('Runtime.enable');
 
 const pages = [
   ['首页', '/', '门店设计'],
-  ['模型页', '/门店/' + encodeURIComponent('长沙黄兴广场沃尔玛侧街店') + '/模型.html?edit', '布局编辑'],
-  ['平面图', '/门店/' + encodeURIComponent('长沙黄兴广场沃尔玛侧街店') + '/平面.html', '二维平面设计'],
-  ['组件库', '/组件库/index.html', '门店组件库'],
-  ['产品库', '/产品库/index.html', '产品组件库'],
+  ['模型页', '/?page=model&store=' + encodeURIComponent('长沙黄兴广场沃尔玛侧街店') + '&edit', '布局编辑'],
+  ['平面图', '/?page=plan&store=' + encodeURIComponent('长沙黄兴广场沃尔玛侧街店'), '二维平面设计'],
+  ['组件库', '/?page=catalog', '门店组件库'],
+  ['产品库', '/?page=products', '产品组件库'],
 ];
 
 for (const [name, path, expect] of pages) {
@@ -55,7 +55,7 @@ for (const [name, path, expect] of pages) {
 }
 
 // 组件库缩略图：缩略图引擎在 src/lib/thumbnails.js，重构后必须仍能出图
-await send('Page.navigate', {url: BASE + '/组件库/index.html'});
+await send('Page.navigate', {url: BASE + '/?page=catalog'});
 await sleep(2500);
 for (let i = 0; i < 3; i++) {
   await evalJs(`document.querySelectorAll('.component-card')[${i}]?.scrollIntoView({block:'center'})`);

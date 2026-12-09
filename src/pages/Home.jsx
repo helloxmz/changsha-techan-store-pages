@@ -75,19 +75,19 @@ function Home() {
     <header>
       <span className="brand">长沙特产店</span>
       <h1>门店设计</h1>
-      <p><a href="./组件库/index.html">门店组件库 <span aria-hidden="true">→</span></a> <a href="./产品库/index.html">产品组件库 <span aria-hidden="true">→</span></a></p>
+      <p><a href="?page=catalog">门店组件库 <span aria-hidden="true">→</span></a> <a href="?page=products">产品组件库 <span aria-hidden="true">→</span></a></p>
     </header>
     <section className="stores" aria-label="门店列表">
       {stores.map((name, index) => {
-        const directory = './门店/' + encodeURIComponent(name) + '/';
+        const query = '?store=' + encodeURIComponent(name);
         return <article key={name}>
-          <StorePreview name={name} directory={directory} />
+          <StorePreview name={name} />
           <div className="store-details">
             <h2 id={'store-' + index}>{name}</h2>
             <nav aria-labelledby={'store-' + index}>
-              <a href={directory + '平面.html'}>平面设计 <span aria-hidden="true">→</span></a>
-              <a className="model" href={directory + '模型.html'}>完整 3D 模型 <span aria-hidden="true">→</span></a>
-              <a className="edit" href={directory + '模型.html?edit'}>编辑 3D 布局 <span aria-hidden="true">→</span></a>
+              <a href={query + '&page=plan'}>平面设计 <span aria-hidden="true">→</span></a>
+              <a className="model" href={query + '&page=model'}>完整 3D 模型 <span aria-hidden="true">→</span></a>
+              <a className="edit" href={query + '&page=model&edit'}>编辑 3D 布局 <span aria-hidden="true">→</span></a>
             </nav>
           </div>
         </article>;

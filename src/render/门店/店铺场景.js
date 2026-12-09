@@ -1,16 +1,16 @@
-import {finishRoles, finishFields} from '../../数据/配色方案.js';
-import {createFixtureResolver} from '../../组件库/解析组件.js';
-import {createCatalogDrawer} from '../../组件库/绘制柜体.js';
-import {createMachineDrawer} from '../../组件库/绘制设备.js';
-import {createWallDrawer} from '../../组件库/绘制长沙墙面.js';
-import {createCatalogAppearance} from '../../组件库/模型样式.js';
+import {finishRoles, finishFields} from '../../../数据/配色方案.js';
+import {createFixtureResolver} from '../../domain/components/解析组件.js';
+import {createCatalogDrawer} from '../../domain/components/绘制柜体.js';
+import {createMachineDrawer} from '../../domain/components/绘制设备.js';
+import {createWallDrawer} from '../../domain/components/绘制长沙墙面.js';
+import {createCatalogAppearance} from '../../domain/components/模型样式.js';
 import {createLayoutGeometry} from './门店布局计算.js';
 import {createLayoutMath} from './编辑器/布局计算.js';
 import {createFixtureStore} from './编辑器/落盘.js';
 import {createIndicatorLayer} from './编辑器/指示.js';
 import {createStorage} from './结构/小仓库.js';
 import {createShopSign} from './结构/招牌.js';
-import {mountModelCanvas} from '../../src/components/ModelCanvas.jsx';
+import {mountModelCanvas} from '../../../src/components/ModelCanvas.jsx';
 
 export function renderStoreModel({controls, THREE, renderer, backend, loadEnhancedRendering, storeData, componentCatalog, finishPresets, modelPreferences}) {
   const resolveFixture = createFixtureResolver(componentCatalog);

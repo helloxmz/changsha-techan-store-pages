@@ -1,6 +1,6 @@
 // 组件缩略图：用隐藏 iframe 打开预览页，截取 canvas 作为缩略图，按会话缓存。
-export const modelUrl = store => '../门店/' + encodeURIComponent(store) + '/模型.html';
-export const previewUrl = (store, id) => modelUrl(store) + '?component-preview=' + encodeURIComponent(id);
+export const modelUrl = store => '?page=model&store=' + encodeURIComponent(store);
+export const previewUrl = (store, id) => modelUrl(store) + '&component-preview=' + encodeURIComponent(id);
 export const sizeOf = component => [component.width_m, component.depth_m, component.height_m]
   .filter(value => value !== null).map(value => value.toFixed(2)).join(' × ');
 let previewQueue = Promise.resolve();

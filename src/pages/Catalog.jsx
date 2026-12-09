@@ -51,7 +51,7 @@ function Catalog() {
   return <>
     <main>
       <header>
-        <nav aria-label="组件库导航"><a href="../index.html">← 返回门店首页</a></nav>
+        <nav aria-label="组件库导航"><a href="?page=home">← 返回门店首页</a></nav>
         <h1>门店组件库</h1>
         <p>在卡片预览区拖动旋转，点击组件名称查看详情和配色。</p>
       </header>
