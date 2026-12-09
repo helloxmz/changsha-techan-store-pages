@@ -1,7 +1,8 @@
 import {useRef, useState} from 'react';
 import {writeDatabaseFile} from '../../data/读取数据';
+import type {ModelControls, ModelState} from '../../types';
 
-export function LayoutEditor({controls, state}) {
+export function LayoutEditor({controls, state}: {controls: ModelControls; state: ModelState}) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const fixtures = state.fixtures ?? [];

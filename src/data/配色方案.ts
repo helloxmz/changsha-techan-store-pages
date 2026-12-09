@@ -25,21 +25,23 @@ export function validateFinishPreset(value) {
   const materials = {};
   for (const [role, config] of Object.entries(value.materials)) {
     if (!Object.hasOwn(finishRoles, role) || !isObject(config)) throw new Error('未知材质角色：' + role);
-    if (typeof config.baseColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(config.baseColor)) {
+    const baseColor = (config as Record<string, unknown>).baseColor;
+    if (typeof baseColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(baseColor)) {
       throw new Error(role + ' 的 baseColor 必须是六位十六进制颜色。');
     }
-    const material = {baseColor: config.baseColor};
-    for (const [key, number] of Object.entries(config)) {
+    const material: Record<string, string | number> = {baseColor};
+    for (const [key, number] of Object.entries(config as Record<string, unknown>)) {
       if (key === 'baseColor') continue;
       if (!finishFields.includes(key) || (physicalFields.includes(key) && role !== 'coolerGlass')) {
         throw new Error(role + ' 不支持参数 ' + key + '。');
       }
       const min = key === 'ior' ? 1 : 0;
       const max = key === 'ior' ? 2.333 : key === 'thickness' ? Infinity : 1;
-      if (!Number.isFinite(number) || number < min || number > max) {
+      const value = Number(number);
+      if (!Number.isFinite(value) || value < min || value > max) {
         throw new Error(role + ' 的 ' + key + ' 超出范围。');
       }
-      material[key] = number;
+      material[key] = value;
     }
     materials[role] = material;
   }

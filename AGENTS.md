@@ -136,7 +136,8 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 新增文件一律 `.ts` / `.tsx`；`index.html` 入口指向 `src/App.ts`。
 - 相对导入**不带扩展名**（`from '../data/读取数据'`），由 bundler 解析；不要写 `.js` 后缀。
 - 类型检查：`npm run typecheck`（`tsc --noEmit`）。`npm run build` 走 Vite，不做类型检查，所以**构建通过不代表类型正确**。
-- 现状（诚实记录）：迁移已完成结构层，`npm run typecheck` 仍有约 220 个错误，集中在 `src/render/门店/店铺场景.ts`（三.js 绘制代码里大量回调参数推断为 `unknown`）、`ModelPage.tsx`、`平面绘制.ts`。收紧顺序：先 `src/data` 与 `src/domain`（数据层，错误少），再 `state`/`pages`（边界清晰），最后三.js 场景（用显式类型或窄 `as` 收敛，不要整文件 `@ts-nocheck`）。
+- 现状（诚实记录）：`npm run typecheck` 从 221 个错误降到 **83**，其中 **63 个在 `店铺场景.ts`**（2350 行三.js 绘制代码，属性访问仍是动态的），其余 20 个分散在 `平面绘制.ts`(6)、`编辑器/布局计算.ts`(4)、`落盘.ts`(3)、`招牌.ts`(2) 等。`npm run lint` 为 0 error，`npm run build` 通过，八套回归 113 项全过。
+- 继续收敛的顺序：`平面绘制.ts` → `编辑器/*` → `结构/*` → 最后 `店铺场景.ts`（建议按绘制函数逐个加类型，一次一个函数并跑回归）。**不要**用整文件 `@ts-nocheck` 或全量 `as any` 制造零错误。
 - **不接受**用整文件 `// @ts-nocheck` 或全量 `as any` 制造"零错误"假象；宁可保留错误并逐步收敛。
 
 ## 工程规范（对齐参考项目）

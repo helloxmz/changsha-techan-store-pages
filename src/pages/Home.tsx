@@ -9,7 +9,7 @@ function Home() {
   const [stores, setStores] = useState([]);
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState(() => Boolean(readDraft()));
-  const [file, setFile] = useState();
+  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState(false);

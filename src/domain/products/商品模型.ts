@@ -11,7 +11,7 @@ export function createProductModel(THREE, product) {
     return mesh;
   }
 
-  function box(width, height, depth, radius, color, y, roughness) {
+  function box(width: number, height: number, depth: number, radius: number, color: string, y: number, roughness?: number) {
     return add(new RoundedBoxGeometry(width, height, depth, 3, radius), color, y, roughness);
   }
 

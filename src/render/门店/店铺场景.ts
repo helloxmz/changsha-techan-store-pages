@@ -22,8 +22,8 @@ export interface RenderStoreModelOptions {
   loadEnhancedRendering: (renderer: any) => Promise<any>;
   storeData: StoreData;
   componentCatalog: ComponentRecord[];
-  finishPresets: Record<string, unknown>[];
-  modelPreferences: Record<string, unknown>;
+  finishPresets: any[];
+  modelPreferences: any;
 }
 
 export function renderStoreModel({
@@ -41,12 +41,12 @@ export function renderStoreModel({
     });
     return resolved;
   });
-  const host = document.querySelector('#viewport');
+  const host = document.querySelector<HTMLElement>('#viewport');
   const previewParams = new URLSearchParams(location.search);
   const previewComponent = previewParams.get('component-preview');
   const storePreview = previewParams.has('store-preview');
   if (previewComponent || storePreview) document.documentElement.classList.add('component-preview');
-  const tip = document.querySelector('#tip');
+  const tip = document.querySelector<HTMLElement>('#tip');
   const fullPixelRatio = Math.min(devicePixelRatio,2);
   host.prepend(renderer.domElement);
   const scene = new THREE.Scene();

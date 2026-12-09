@@ -1,7 +1,9 @@
 // 布局计算：吸附、包围盒、碰撞、净距与摘要。纯函数，不碰场景对象，
 // 换一家门店只要换 storeData 就能复用。
 
-export function createLayoutMath({storeData, isPlaced = () => true}) {
+export function createLayoutMath({
+  storeData, isPlaced = () => true,
+}: {storeData: StoreData; isPlaced?: (fixture: Fixture) => boolean}) {
   const {scale, footprint = []} = storeData;
 
   const toMetersX = units => units / scale.x;
@@ -108,7 +110,7 @@ export function createLayoutMath({storeData, isPlaced = () => true}) {
     return null;
   }
 
-  function isFreeCenter(f, x, y, ignore) {
+  function isFreeCenter(f: Fixture, x: number, y: number, ignore?: Set<Fixture>) {
     return fixtureReachable(x, y, f) && !findBlocker(f, x, y, ignore);
   }
 

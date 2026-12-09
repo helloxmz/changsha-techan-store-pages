@@ -10,6 +10,9 @@ const controls = mountModelPage(document.getElementById('app'), {
   editing: params.has('edit') && !embedded,
 });
 // 开发环境暴露控制器，便于自动化测试拖动与保存。
+declare global {
+  interface Window { __storeEditor?: unknown }
+}
 if (import.meta.env.DEV) window.__storeEditor = controls;
 
 async function startModel() {

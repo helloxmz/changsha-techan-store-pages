@@ -2,7 +2,21 @@ import {useEffect, useRef, useState} from 'react';
 import {InlinePreview} from './InlinePreview';
 import {getThumbnail, sizeOf} from '../../lib/thumbnails';
 
-export function Card({component, store, usage, onSelect, isInteractive, onActivate}) {
+import type {ComponentRecord} from '../../types';
+
+/** usage: 组件在各门店的引用处数，形如 {store: [placement, ...]}。 */
+type UsageMap = Record<string, string[]>;
+
+interface CardProps {
+  component: ComponentRecord;
+  store: string;
+  usage: UsageMap;
+  onSelect: (id: string) => void;
+  isInteractive: boolean;
+  onActivate: (id: string) => void;
+}
+
+export function Card({component, store, usage, onSelect, isInteractive, onActivate}: CardProps) {
   const row = useRef(null);
   const [image, setImage] = useState();
   const {id, name, category, style} = component;

@@ -1,15 +1,18 @@
 import {createFixtureResolver} from '../../domain/components/解析组件';
 import {createLayoutGeometry} from './门店布局计算';
 
-export function renderPlan(storeData, componentCatalog) {
+import type {ComponentRecord, StoreData} from '../../types';
+
+export function renderPlan(storeData: StoreData, componentCatalog: ComponentRecord[]) {
   const resolveFixture = createFixtureResolver(componentCatalog);
   const {fixture, fixtureOutline, islandTierOutline} = createLayoutGeometry(storeData);
   storeData.fixtures = storeData.fixtures.map(item => resolveFixture(item, storeData.scale));
-  const element = id => document.getElementById(id);
+  const element = (id: string) => document.getElementById(id);
+  const input = (id: string) => document.getElementById(id) as HTMLInputElement;
   const svgNamespace = 'http://www.w3.org/2000/svg';
-  function svg(parent,tag,attributes={},content) {
+  function svg(parent: Element, tag: string, attributes: Record<string, string | number> = {}, content?: string) {
     const node = document.createElementNS(svgNamespace,tag);
-    for (const [name,value] of Object.entries(attributes)) node.setAttribute(name,value);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
     if (content !== undefined) node.textContent = content;
     parent.append(node);
     return node;
@@ -187,13 +190,13 @@ export function renderPlan(storeData, componentCatalog) {
   }
   element('lighting-notes').textContent = `天花高 ${storeData.roomHeight.toFixed(2)} m。轨道顶部离地 ${(storeData.roomHeight-tracks.drop).toFixed(2)} m，每排 ${tracks.count} 盏。商品吊牌横长 ${storeData.signSize.width.toFixed(2)} m、竖高 ${storeData.signSize.height.toFixed(2)} m、吊线长 ${storeData.signSize.drop.toFixed(2)} m，底边离地 ${(storeData.roomHeight-storeData.signSize.drop-storeData.signSize.height).toFixed(2)} m，可勾选「灯轨与吊牌」查看点位。`;
 
-  const servicesToggle = element('services-toggle');
+  const servicesToggle = input('services-toggle');
   function showServices() {
     element('services').style.display = servicesToggle.checked ? '' : 'none';
   }
   servicesToggle.addEventListener('change', showServices);
   showServices();
-  const ceilingLayoutToggle = element('ceiling-layout-toggle');
+  const ceilingLayoutToggle = input('ceiling-layout-toggle');
   function showCeilingLayout() {
     element('ceiling-layout').style.display = ceilingLayoutToggle.checked ? '' : 'none';
   }
@@ -201,11 +204,11 @@ export function renderPlan(storeData, componentCatalog) {
   showCeilingLayout();
   element('dim').addEventListener('change', event => {
     for (const id of ['dimensions']) {
-      element(id).style.display = event.target.checked ? '' : 'none';
+      element(id)!.style.display = (event.target as HTMLInputElement).checked ? '' : 'none';
     }
   });
   function showMeasurements() {
-    const aisles = document.querySelector('input[name=mode]:checked').value === 'aisles';
+    const aisles = (document.querySelector<HTMLInputElement>('input[name=mode]:checked'))?.value === 'aisles';
     element('fixture-measurements').style.display = aisles ? 'none' : '';
     element('aisle-measurements').style.display = aisles ? '' : 'none';
   }
@@ -214,11 +217,11 @@ export function renderPlan(storeData, componentCatalog) {
   }
   showMeasurements();
   function showNames() {
-    const show = element('names').checked;
+    const show = input('names').checked;
     const width = show ? 2068 : 1268;
     element('sheet').classList.toggle('hide-labels', !show);
     element('plan').setAttribute('viewBox', '0 -648 ' + width + ' 2980');
-    element('plan').setAttribute('width', width);
+    element('plan')!.setAttribute('width', String(width));
   }
   element('names').addEventListener('change', showNames);
   showNames();
@@ -227,7 +230,7 @@ export function renderPlan(storeData, componentCatalog) {
     function showTip() {
       const bounds = rect.getBoundingClientRect();
       const heading = document.createElement('strong');
-      heading.textContent = rect.dataset.name;
+      heading.textContent = (rect as SVGRectElement).dataset.name ?? '';
       const details = document.createElement('span');
       const size = rect.dataset.info.match(/^(.*?(?: m))(?:[，。]|$)/);
       if (size) {

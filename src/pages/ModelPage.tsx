@@ -5,11 +5,12 @@ import {createModelControls, layers} from '../state/modelControls';
 import {FinishPresetEditor} from '../components/editor/FinishPresetEditor';
 import {SpatialAnchors} from '../components/editor/SpatialAnchors';
 import {LayoutEditor} from '../components/editor/LayoutEditor';
+import type {ModelControls, ModelState} from '../types';
 import '../styles/model-page.css';
 import '../styles/editor.css';
 
-function ModelPage({controls}) {
-  const state = useSyncExternalStore(controls.subscribe, controls.getSnapshot);
+function ModelPage({controls}: {controls: ModelControls}) {
+  const state = useSyncExternalStore(controls.subscribe, controls.getSnapshot) as ModelState;
   const actions = controls.actions;
   useEffect(() => {
     if (!state.message) return undefined;

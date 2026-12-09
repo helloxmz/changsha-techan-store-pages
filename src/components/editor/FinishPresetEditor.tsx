@@ -1,8 +1,9 @@
 import {useState} from 'react';
 import {saveFinishPresetDraft} from '../../data/读取数据';
 import {validateFinishPreset} from '../../data/配色方案';
+import type {ModelControls, ModelState} from '../../types';
 
-export function FinishPresetEditor({controls, state}) {
+export function FinishPresetEditor({controls, state}: {controls: ModelControls; state: ModelState}) {
   const [pending, setPending] = useState(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);

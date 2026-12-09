@@ -1,7 +1,17 @@
 import {useEffect, useRef, useState} from 'react';
 import {modelUrl, previewUrl, sizeOf} from '../../lib/thumbnails';
+import type {ComponentRecord} from '../../types';
 
-export function ComponentDetail({component, store, usage, busy, onClose, onSave}) {
+interface DetailProps {
+  component: ComponentRecord;
+  store: string;
+  usage: Record<string, string[]>;
+  busy: boolean;
+  onClose: () => void;
+  onSave: (id: string, style: unknown) => void;
+}
+
+export function ComponentDetail({component, store, usage, busy, onClose, onSave}: DetailProps) {
   const dialog = useRef(null);
   const frame = useRef(null);
   const backdrop = useRef(false);

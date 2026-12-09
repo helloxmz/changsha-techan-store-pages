@@ -59,7 +59,7 @@ const parseComponent = ([data, baseElevation, collision, wallFinish]) => ({
 
 import type {ComponentRecord, DesignData, FinishPreset, Product, StoreLayout} from '../types';
 
-export async function loadDesign(storeName: string): Promise<DesignData> {
+export async function loadDesign(storeName?: string): Promise<DesignData> {
   const database = await openDatabase();
   try {
     const previewStore = rows(database, 'SELECT name FROM stores ORDER BY name LIMIT 1')[0]?.[0];

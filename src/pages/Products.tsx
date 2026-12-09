@@ -1,5 +1,6 @@
 import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import '../lib/dev-guard.js';
+import type {Product} from '../types';
 import {createRoot} from 'react-dom/client';
 import {loadProducts, showDataError} from '../data/读取数据';
 import {modelIds} from '../domain/products/商品模型选项';
@@ -8,7 +9,7 @@ import '../styles/products.css';
 
 const ProductPreview = lazy(() => import('../components/products/ModelPreview'));
 
-function PreviewDialog({product, onClose}) {
+function PreviewDialog({product, onClose}: {product: Product; onClose: () => void}) {
   const dialog = useRef(null);
   const hasModel = modelIds.has(product.id);
   useLayoutEffect(() => {
@@ -51,7 +52,7 @@ function CardModel({product}) {
     </Suspense>}
   </div>;
 }
-function ProductList({products}) {
+function ProductList({products}: {products: Product[]}) {
   const categories = [...new Set(products.map(product => product.category))];
   const [preview, setPreview] = useState(null);
   const [query, setQuery] = useState('');

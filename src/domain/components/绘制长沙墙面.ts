@@ -34,7 +34,8 @@ export function createWallDrawer({THREE, X, Z, scene, storeData, mesh, color}) {
       art.font = '700 31px "PingFang SC", "Microsoft YaHei", sans-serif';
       art.textBaseline = 'top';
       const panelMask = new Path2D();
-      for (const [x,y,width,height,shade,caption] of changshaWallPanels) {
+      const panels = changshaWallPanels as [number, number, number, number, string, string][];
+      for (const [x, y, width, height, shade, caption] of panels) {
         art.fillStyle = '#46312c55';
         art.fillRect(x+5,y+5,width,height);
         art.fillStyle = style.body ?? shade;

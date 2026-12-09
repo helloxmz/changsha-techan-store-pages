@@ -56,7 +56,7 @@ export interface StoreLayout {
   shopTitle?: StoreTitle;
   sign?: StoreSign;
   storage?: StoreStorage;
-  [key: string]: unknown;
+  [key: string]: any;
 }
 
 /** 组件库记录（components 表）。 */
@@ -68,11 +68,11 @@ export interface ComponentRecord {
   width_m?: number;
   depth_m?: number;
   height_m?: number;
-  style?: Record<string, string>;
+  style?: any;
   baseElevation?: number;
   collision?: boolean;
   wallFinish?: boolean;
-  [key: string]: unknown;
+  [key: string]: any;
 }
 
 /** 摆位记录（fixtures 表解析后）。x/y 是未旋转矩形左下角。 */
@@ -93,7 +93,7 @@ export interface Fixture {
   baseElevation?: number;
   collision?: boolean;
   wallFinish?: boolean;
-  [key: string]: unknown;
+  [key: string]: any;
 }
 
 /** 构件摘要：面板与调试用，尺寸换算成米。 */
@@ -133,14 +133,15 @@ export interface StoreData {
   sign?: StoreSign;
   storage?: StoreStorage;
   fixtures: Fixture[];
-  [key: string]: unknown;
+  [key: string]: any;
 }
 
 export interface DesignData {
+  previewStore?: string;
   storeData: StoreData;
   componentCatalog: ComponentRecord[];
   finishPresets: Record<string, unknown>[];
-  usage: Record<string, Record<string, string[]>>;
+  componentUsage: Record<string, Record<string, string[]>>;
 }
 
 export interface Product {
@@ -153,7 +154,7 @@ export interface Product {
 export interface FinishPreset {
   schemaVersion: number;
   style: {id: string; name: string; description?: string};
-  materials: Record<string, Record<string, number | string>>;
+  materials: any;
 }
 
 /** 模型页状态容器快照。 */
@@ -175,7 +176,7 @@ export interface ModelState {
   canUndo: boolean;
   canRedo: boolean;
   toggles: Record<string, boolean>;
-  [key: string]: unknown;
+  [key: string]: any;
 }
 
 export type Unsubscribe = () => void;

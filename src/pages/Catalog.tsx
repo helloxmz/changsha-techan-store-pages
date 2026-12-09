@@ -4,15 +4,16 @@ import {createRoot} from 'react-dom/client';
 import {loadDesign, saveComponentDraft} from '../data/读取数据';
 import {Card} from '../components/catalog/Card';
 import {ComponentDetail} from '../components/catalog/ComponentDetail';
+import type {ComponentRecord} from '../types';
 
 function Catalog() {
-  const [components, setComponents] = useState(null);
-  const [usage, setUsage] = useState({});
+  const [components, setComponents] = useState<ComponentRecord[] | null>(null);
+  const [usage, setUsage] = useState<Record<string, Record<string, string[]>>>({});
   const [store, setStore] = useState('');
   const [search, setSearch] = useState('');
-  const [categories, setCategories] = useState([]);
-  const [selected, setSelected] = useState(null);
-  const [activePreview, setActivePreview] = useState(null);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [activePreview, setActivePreview] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -26,8 +27,10 @@ function Catalog() {
       setError(true);
     });
   }, []);
+  type UsageByComponent = Record<string, Record<string, string[]>>;
+  const usageMap = usage as UsageByComponent;
   const visible = components?.filter(component => {
-    const words = [component.name, component.id, ...Object.entries(usage[component.id] ?? {})
+    const words = [component.name, component.id, ...Object.entries(usageMap[component.id] ?? {})
       .flatMap(([store, placements]) => [store, ...placements])];
     return (!categories.length || categories.includes(component.category))
       && words.join(' ').toLowerCase().includes(search.trim().toLowerCase());
