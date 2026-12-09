@@ -46,7 +46,7 @@ function ModelPage({controls}) {
   }, [state.layoutDirty]);
   return (
 <main>
-<header><a className="home-link" href="?page=home"><span aria-hidden="true">←&nbsp;</span>返回门店首页</a><h1>{state.storeName || '门店'}</h1><p>{state.editing ? '布局编辑 · 改动写入本地草稿' : '3D 摆位模型'}　<a href={'?page=plan&store=' + encodeURIComponent(state.storeName || '')}>查看平面图</a>　<a href="?page=catalog">组件库</a></p></header>
+<header><a className="home-link" href="?page=home"><span aria-hidden="true">←&nbsp;</span>返回门店首页</a><h1>{state.storeName || '门店'}</h1><p>{state.editing ? '布局编辑 · 改动写入本地草稿' : '3D 摆位模型'} <a href={'?page=plan&store=' + encodeURIComponent(state.storeName || '')}>查看平面图</a> <a href="?page=catalog">组件库</a></p></header>
 <div className="model-tools">
 <div className="toolbar" role="group" aria-label="模型视图">
 <SpatialAnchors controls={controls} disabled={!state.ready || state.busy} captureId={state.anchorCaptureId} />

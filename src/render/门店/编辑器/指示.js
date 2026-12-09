@@ -5,7 +5,7 @@ export function createIndicatorLayer({
   isPlaced = () => true, getSelected = () => null,
 }) {
   const {
-    rotatedHalf, clampCenter, isFreeCenter, slideUntilContact, measureNeighbors,
+    rotatedHalf, planBox, clampCenter, isFreeCenter, slideUntilContact, measureNeighbors,
     SNAP_X, SNAP_Y, mmToUnitsX, AISLE_HINT, EQUAL_TOLERANCE,
   } = math;
 

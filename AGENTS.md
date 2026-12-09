@@ -129,6 +129,22 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 改表结构时同步更新：`src/data/读取数据.js` 的读写函数、发布流程（发布整份 sqlite，无需额外配置）、以及第 8 套冒烟回归。
 
+## 工程规范（对齐参考项目）
+
+规范基线取自「React 与 React Three Fiber 开发参考」里两个真实项目：
+
+| 项目 | 采纳情况 |
+| --- | --- |
+| [Home_View](https://github.com/lohith9/Home_View) | **采纳**其 `eslint.config.js` 结构：flat config + `@eslint/js` recommended + `eslint-plugin-react-hooks` + `eslint-plugin-react-refresh`；`no-unused-vars` 放行大写开头标识符 |
+| [interior-designer](https://github.com/AakashSanganiNeu/interior-designer) | **采纳**其 `.prettierrc`（singleQuote、printWidth 110、trailingComma all）；**不采纳** TypeScript——本项目是 3 万行既有 JS，迁移成本远高于收益，且历史 bug 集中在坐标换算与渲染时序，类型系统抓不到 |
+| [pmndrs/react-three-examples](https://github.com/pmndrs/react-three-examples) | 作为 R3F/WebGPU 用法参考，不采纳其示例级目录结构 |
+
+命令：`npm run lint`、`npm run format`、`npm run check`（lint + build）。
+
+- **提交前跑 `npm run lint`**：ESLint 引入当天就抓到两个真 bug——`ComponentDetail.jsx` 缺 `useRef`/`previewUrl` 导入、`InlinePreview.jsx` 缺 `useState`/`previewUrl` 导入，两者都会在用户点开组件详情或交互预览时崩溃，而当时 112 项回归全绿（没有用例点进去）。第 8 套已补这条覆盖。
+- Prettier 只对新代码或改动到的文件执行（`npm run format`），**不做全量重排**：46 个存量文件一次性重排会淹没真实改动，且 CSS 重排需重新验证视觉。等文件有实质修改时顺带格式化。
+- 规则豁免仅限：`src/pages/**`、`src/entry/**`、`src/App.js`、`src/components/ModelCanvas.jsx` 关闭 `react-refresh/only-export-components`（它们自己调 `createRoot` 或导出挂载函数，不是纯组件模块）。
+
 ## src 目录约定
 
 `src/` 按职责分目录，不再平铺。这套分层对齐 [interior-designer](https://github.com/AakashSanganiNeu/interior-designer) 的 `components/ models/ state/ styles/ utils/` 与 [Home_View](https://github.com/lohith9/Home_View) 的 `components/ pages/ store/ engine/ hooks/`：

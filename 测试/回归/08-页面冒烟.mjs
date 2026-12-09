@@ -69,6 +69,25 @@ const thumbs = await evalJs(`JSON.stringify({
 check('组件库缩略图能生成', thumbs.images >= 3 && thumbs.failed === 0,
   `${thumbs.images}/${thumbs.cards} 张，失败 ${thumbs.failed}`);
 
+// 组件详情与交互预览曾因缺少 import（useRef/previewUrl/useState）而崩溃，回归必须覆盖到
+await send('Page.navigate', {url: BASE + '/?page=catalog'});
+await sleep(3000);
+errors.length = 0;
+const opened = await evalJs(`(() => {
+  const card = document.querySelector('.component-card .component-name');
+  if (!card) return 'no-card';
+  card.click();
+  return 'clicked';
+})()`);
+await sleep(2500);
+const detail = await evalJs(`JSON.stringify({
+  dialog: Boolean(document.querySelector('dialog[open]')),
+  text: (document.body.innerText || '').includes('配色'),
+})`).then(JSON.parse).catch(() => ({dialog: false, text: false}));
+check('组件详情能打开', opened === 'clicked' && detail.dialog,
+  `card=${opened} dialog=${detail.dialog}`);
+check('组件详情无 JS 异常', errors.length === 0, errors[0] ?? '');
+
 const failed = results.filter(ok => !ok).length;
 console.log(`\n结果：${results.length - failed}/${results.length} 通过`);
 if (failed) { console.log('存在失败断言'); process.exitCode = 1; }

@@ -216,7 +216,6 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     [streetLeft[0],streetLeft[1],step[0]-streetLeft[0],9],
   ];
   for (const wall of walls) block(...wall,0,.32,'#efe5d5');
-  const storageSpec = storeData.storage ?? {};
 
   // 小仓库与临街招牌各自成组件，几何与配色走 layout.storage / layout.sign
   const storage = createStorage({THREE, scene, storeData, X, Z, block, mesh, color, fixture});
@@ -914,7 +913,6 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     saveSettings();
   };
   // ── 编辑模式：拖动、旋转、增删组件库构件 ─────────────────────────────
-  const footprint = storeData.footprint ?? [];
   // 平面坐标不是毫米：1 单位 ≈ 3.93 mm（x）/ 3.73 mm（y），统一按 storeData.scale 换算。
   // 纯布局计算抽到 编辑器/布局计算.js，这里解构回同名，下游代码不用改。
   const fixtureStore = createFixtureStore({storeData});
@@ -927,9 +925,9 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     SNAP_X, SNAP_Y, NUDGE_X, NUDGE_Y, NUDGE_FINE_X, NUDGE_FINE_Y,
     VERTICAL_TOLERANCE, OVERLAP_TOLERANCE,
     AISLE_HINT, EQUAL_TOLERANCE,
-    insideFootprint, rotatedHalf, fixtureReachable, clampCenter,
-    verticalRange, planBox, findBlocker, isFreeCenter, slideUntilContact,
-    summarize, measureNeighbors,
+    rotatedHalf, fixtureReachable, clampCenter,
+    verticalRange, planBox, findBlocker, isFreeCenter,
+    summarize,
   } = layoutMath;
 
   const indicators = createIndicatorLayer({
@@ -1726,8 +1724,6 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
       const f = storeData.fixtures.find(item => item.id === id);
       if (!f) return null;
       const half = rotatedHalf(f);
-      const cx = f.x + f.w / 2;
-      const cy = f.y + f.d / 2;
       return {halfX: +half.x.toFixed(2), halfY: +half.y.toFixed(2), rot: Number(f.rot) || 0,
         widthMeters: +(half.x * 2 / storeData.scale.x).toFixed(3)};
     };

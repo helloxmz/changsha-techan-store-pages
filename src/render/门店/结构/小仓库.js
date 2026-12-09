@@ -34,7 +34,6 @@ export function createStorage({THREE, scene, storeData, X, Z, block, mesh, color
   const curtainPanel = mesh(curtain,curtainMaterial,scene,curtainInfo);
   curtainPanel.position.set(X(storageX+storageWidth/2),.035+curtainHeight/2,Z(storageFront));
   block(storageX,storageFront-3,storageWidth,6,2.315,.025,'#594a3c',scene,curtainInfo);
-  const entryWallInfo = '门头两侧米白墙垛，墙垛宽度暂按模型示意。';
   return {storageX, storageY, storageWidth, storageDepth, partitionX, storageFront,
     storageWallHeight, curtainPanel};
 }
