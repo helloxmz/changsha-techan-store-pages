@@ -87,6 +87,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 面板层级：多选（≥2）只显示批量面板，单选才显示"选中构件"面板，避免两套对齐按钮重复。
 - 旋转：朝向可输入任意角度（0–359），`[`/`]` 每次 1°、Shift 为 15°。`rotatedHalf()` 按真实角度算 AABB，不是 90° 查表。
 - 净距：拖动时在画布上投影标签，每轴只显示较窄的一侧；两侧等距时两个都显示并高亮（`measure--equal`），窄于 0.9 m 标为 `measure--narrow`。
+- 地面网格：按门店轮廓（`storeData.footprint`）用 `ShapeGeometry` 铺 1 m 网格，UV 以米为单位，编辑态不透明度 0.28、拖动时 0.62、退出编辑隐藏。贴图用 **64 px/米 + 关闭 mipmap**——用 256 px 时 1.4 px 的细线会被 mipmap 平均到几乎不可见（这是调这个功能时踩的坑）。
 - 复用：编辑器可导出/导入布局 JSON（`{store, version, fixtures:[{componentId,left,front,rot}]}`），导入按组件 ID 重建，原位置被占用时落到附近空位——这是跨门店复用同一套摆位的机制。
 - 多门店：门店名一律取 `state.storeName`（来自 URL 路径），页面标题随之更新；新增门店只需在 `门店/` 下建目录并登记 `stores` 表。
 - 保存：写入 SQLite 草稿的 `fixtures`，并重建该门店的 `component_usage`；发布仍在首页完成。

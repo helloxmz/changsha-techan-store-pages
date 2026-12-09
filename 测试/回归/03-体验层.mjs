@@ -37,6 +37,12 @@ for (let i = 0; i < 80; i++) {
   await sleep(250);
 }
 
+// ── 0. 地面网格：编辑态淡显、拖动加深、退出隐藏 ───────────
+const gridOf = () => evalJs('JSON.stringify(window.__storeEditor.actions.debugGrid())').then(JSON.parse);
+const gridIdle = await gridOf();
+check('编辑模式显示地面网格', gridIdle.visible === true && gridIdle.opacity > 0.1 && gridIdle.opacity < 0.5,
+  `visible=${gridIdle.visible}, opacity=${gridIdle.opacity}`);
+
 // ── 1. 悬停高亮 ─────────────────────────────────────
 const p07 = await evalJs(`window.__storeEditor.actions.debugProject('07')`);
 await mouse('mouseMoved', p07.x, p07.y, {buttons: 0});
@@ -49,15 +55,22 @@ check('悬停高亮相邻构件', hoverFlags.hovered === '07' || hoverFlags.hove
 await mouse('mousePressed', p07.x, p07.y, {buttons: 1});
 await sleep(80);
 let sawGuides = false;
+let sawGrid = false;
 for (const dx of [4, 8, 12, 16, 20, 26, 32]) {
   await mouse('mouseMoved', p07.x + dx, p07.y + 2, {buttons: 1});
   await sleep(60);
+  const dragGrid = await gridOf();
+  if (dragGrid.opacity > gridIdle.opacity) sawGrid = true;
   if ((await flags()).guides) { sawGuides = true; break; }
 }
 check('拖动时出现对齐参考线', sawGuides);
+check('拖动时网格加深', sawGrid);
 await mouse('mouseReleased', p07.x + 32, p07.y + 2, {buttons: 0});
 await sleep(200);
 check('松手后参考线隐藏', (await flags()).guides === false);
+const gridAfter = await gridOf();
+check('松手后网格回到淡显', gridAfter.visible === true && gridAfter.opacity === gridIdle.opacity,
+  `opacity=${gridAfter.opacity}`);
 
 // ── 3. 数值定位 ────────────────────────────────────
 const selectedId = (await snapshot()).selectedFixture?.id ?? '07';
@@ -111,6 +124,13 @@ await send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
 await sleep(200);
 const spanAfter = JSON.parse(await evalJs('JSON.stringify(window.__storeEditor.actions.debugCamera())')).span;
 check('双指张开放大画面', spanAfter < spanBefore - 0.2, `span ${spanBefore.toFixed(1)} → ${spanAfter.toFixed(1)}`);
+
+await evalJs(`window.__storeEditor.actions.setEditing(false)`);
+await sleep(250);
+const gridOff = await gridOf();
+check('退出编辑后网格隐藏', gridOff.visible === false, `visible=${gridOff.visible}`);
+await evalJs(`window.__storeEditor.actions.setEditing(true)`);
+await sleep(200);
 
 await evalJs('localStorage.clear()').catch(() => {});
 const failed = results.filter(r => !r.ok);

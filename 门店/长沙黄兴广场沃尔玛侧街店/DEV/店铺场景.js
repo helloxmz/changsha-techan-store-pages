@@ -1297,6 +1297,69 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     markerLine.color.set(color);
   }
 
+  // 地面网格：1 m 一张贴图，按门店轮廓铺，只在编辑模式出现，拖动时加深。
+  function createGridTexture() {
+    const size = 64;                // 64 px = 1 m，接近屏幕像素比，细线不会被 mipmap 抹掉
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const art = canvas.getContext('2d');
+    art.clearRect(0, 0, size, size);
+    const draw = (offset, width, alpha) => {
+      art.strokeStyle = `rgba(15, 60, 45, ${alpha})`;
+      art.lineWidth = width;
+      art.beginPath();
+      art.moveTo(offset + .5, 0);
+      art.lineTo(offset + .5, size);
+      art.moveTo(0, offset + .5);
+      art.lineTo(size, offset + .5);
+      art.stroke();
+    };
+    for (const step of [0.25, 0.5, 0.75]) draw(step * size, 1.6, .38);
+    draw(0, 2.8, .7);                // 每米主线
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = renderer.capabilities?.getMaxAnisotropy?.() ?? 1;
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    return texture;
+  }
+
+  function createFloorGrid() {
+    const points = storeData.footprint ?? [];
+    if (!points.length) return null;
+    const shape = new THREE.Shape();
+    points.forEach(([x, y], index) => {
+      if (index) shape.lineTo(X(x), -Z(y));
+      else shape.moveTo(X(x), -Z(y));
+    });
+    const geometry = new THREE.ShapeGeometry(shape);
+    const material = new THREE.MeshBasicMaterial({
+      map: createGridTexture(), transparent: true, opacity: .28,
+      depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = .006;
+    mesh.renderOrder = 1;
+    mesh.visible = false;
+    mesh.userData.noPick = true;
+    scene.add(mesh);
+    return mesh;
+  }
+  const floorGrid = previewComponent ? null : createFloorGrid();
+
+  function setGridMode(mode) {
+    if (!floorGrid) return;
+    if (mode === 'off') {
+      floorGrid.visible = false;
+      return;
+    }
+    floorGrid.visible = true;
+    floorGrid.material.opacity = mode === 'drag' ? .62 : .28;
+  }
+
   // 对齐参考线：拖动时把构件的边/中线与相邻构件、墙线对齐并磁吸。
   // 用贴地的细长面片而不是 1px 线，任何缩放下都看得清。
   const GUIDE_COLOR = '#d946ef';
@@ -2036,6 +2099,21 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
       const half = rotatedHalf({...f, rot});
       return {halfX: +half.x.toFixed(2), halfY: +half.y.toFixed(2)};
     };
+    controls.actions.debugGrid = () => {
+      if (!floorGrid) return {visible: false, opacity: 0, exists: false};
+      floorGrid.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(floorGrid);
+      const uv = floorGrid.geometry.attributes.uv;
+      return {
+        exists: true,
+        visible: floorGrid.visible,
+        opacity: +floorGrid.material.opacity.toFixed(2),
+        y: +floorGrid.position.y.toFixed(3),
+        box: [box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z].map(v => +v.toFixed(2)),
+        uv: uv ? [uv.getX(0), uv.getY(0), uv.getX(1), uv.getY(1)].map(v => +v.toFixed(2)) : null,
+        map: Boolean(floorGrid.material.map),
+      };
+    };
     controls.actions.debugCamera = () => ({angle, elevation, span, pan: panOffset.toArray()});
     controls.actions.debugGuides = () => ({
       vertical: guideVertical.visible,
@@ -2092,8 +2170,10 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     if (next) {
       edit.labelsVisible = labels.visible;
       labels.visible = false;
+      setGridMode('idle');
       controls.update({toggles: {...controls.getSnapshot().toggles, labels: false}});
     } else {
+      setGridMode('off');
       labels.visible = edit.labelsVisible;
       controls.update({toggles: {...controls.getSnapshot().toggles, labels: edit.labelsVisible}});
       selectionHelper.visible = false;
@@ -2106,6 +2186,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     edit.active = true;
     edit.labelsVisible = labels.visible;
     labels.visible = false;
+    setGridMode('idle');
     controls.update({toggles: {...controls.getSnapshot().toggles, labels: false}});
     publishFixtures(false);
   }
@@ -2181,6 +2262,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
           lastValid: {x: picked.x + picked.w / 2, y: picked.y + picked.d / 2},
         };
         surface.style.cursor = 'grabbing';
+        setGridMode('drag');
         surface.setPointerCapture(event.pointerId);
         return;
       }
@@ -2298,6 +2380,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
       const {moved, fixture, before: historyBefore, origin, lastValid, members, set, origins} = dragFixture;
       dragFixture = null;
       surface.style.cursor = '';
+      setGridMode(edit.active ? 'idle' : 'off');
       drawGuides();
       tip.hidden = true;
       controls.update({dragMeasure: []});
@@ -2485,6 +2568,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
         const {fixture, before: historyBefore, moved} = dragFixture;
         dragFixture = null;
         surface.style.cursor = '';
+        setGridMode(edit.active ? 'idle' : 'off');
         drawGuides();
         tip.hidden = true;
         controls.update({dragMeasure: []});
