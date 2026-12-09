@@ -66,7 +66,7 @@ export function createLayoutMath({storeData, isPlaced = () => true}) {
     const xs = footprint.map(([x]) => x);
     const ys = footprint.map(([, y]) => y);
     let x = Math.min(Math.max(cx, Math.min(...xs) + half.x), Math.max(...xs) - half.x);
-    let y = Math.min(Math.max(cy, Math.min(...ys) + half.y), Math.max(...ys) - half.y);
+    const y = Math.min(Math.max(cy, Math.min(...ys) + half.y), Math.max(...ys) - half.y);
     // L 形缺口：轮廓在背面收窄时，把构件推到收窄线右侧。
     const notch = footprint.filter(([, py]) => py < bounds.front - 1).map(([px]) => px);
     const notchFront = Math.max(...footprint.map(([, py]) => py));
