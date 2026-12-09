@@ -1,7 +1,7 @@
 import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import '../lib/dev-guard.js';
 import {createRoot} from 'react-dom/client';
-import {products} from '../domain/products/产品清单.js';
+import {loadProducts, showDataError} from '../data/读取数据.js';
 import {modelIds} from '../domain/products/商品模型选项.js';
 import '../styles/catalog.css';
 import '../styles/products.css';
@@ -51,9 +51,8 @@ function CardModel({product}) {
     </Suspense>}
   </div>;
 }
-const categories = [...new Set(products.map(product => product.category))];
-
-function ProductList() {
+function ProductList({products}) {
+  const categories = [...new Set(products.map(product => product.category))];
   const [preview, setPreview] = useState(null);
   const [query, setQuery] = useState('');
   const [selectedCategories, setSelectedCategories] = useState([]);
@@ -109,4 +108,6 @@ function ProductList() {
   </main>;
 }
 
-createRoot(document.getElementById('app')).render(<ProductList />);
+loadProducts()
+  .then(items => createRoot(document.getElementById('app')).render(<ProductList products={items} />))
+  .catch(showDataError);

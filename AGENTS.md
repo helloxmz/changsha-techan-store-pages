@@ -106,6 +106,23 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 落盘：草稿只在浏览器 `localStorage`（键 `changsha-store:database-draft`），**不会自动改项目里的 sqlite**。本地开发可用编辑器里的「写入项目数据库」，经 Vite 中间件 `POST /__write-database` 写回 `数据/门店设计.sqlite`（仅 `apply: 'serve'`，校验 SQLite 魔数与最小体积）；生产构建没有这条通道。写回前会先固化当前布局，避免把旧草稿写进文件。
 - 验收：`npm run build` 加 `./测试/回归/运行.sh`（八套断言：交互七套 + 页面冒烟，见 `测试/回归/README.md`）。改动选中、拖动或碰撞代码后必须全套重跑——这类重构曾三次误删依赖函数（`setSelectionTint`、`alignToGuides`、`lastBlocker`），导致选中与拖动整体失效，而构建始终通过。
 
+## 数据归属（长期约定）
+
+**业务数据一律进 SQLite，不写在 JS 里。** 新增任何"会被修改、会随门店变化、需要发布"的内容，先建表再写代码，不要在源文件里加数组或常量表。
+
+| 内容 | 现状 |
+| --- | --- |
+| 门店、构件、摆位、用量、配色方案、商品清单 | 已在 `数据/门店设计.sqlite`（`stores` / `components` / `fixtures` / `component_usage` / `finish_presets` / `products`） |
+| 门店专属外观：招牌文字与尺寸、小仓库墙高、配色 | 已在 `stores.layout` 的 `shopTitle` / `sign` / `storage` 字段 |
+| 商品清单（原 `产品清单.js`） | 已迁到 `products` 表；页面经 `loadProducts()` 读取 |
+
+仍留在代码里的两类，属于**规则或代码常量**，不按数据处理：
+
+- 计算规则与容差：吸附步长、碰撞容差、`BASE_ELEVATION`、通道建议宽度。这些是算法参数，改动会同时改变行为，不适合让数据决定。
+- 门店几何的兜底默认值：`WALL` 边界、`ORIGIN`、招牌墙垛位置。它们只在 `layout` 缺字段时生效；正常情况应从门店数据来。**新增门店务必在 `layout` 里给全，不要依赖兜底值。**
+
+改表结构时同步更新：`src/data/读取数据.js` 的读写函数、发布流程（发布整份 sqlite，无需额外配置）、以及第 8 套冒烟回归。
+
 ## src 目录约定
 
 `src/` 按职责分目录，不再平铺。这套分层对齐 [interior-designer](https://github.com/AakashSanganiNeu/interior-designer) 的 `components/ models/ state/ styles/ utils/` 与 [Home_View](https://github.com/lohith9/Home_View) 的 `components/ pages/ store/ engine/ hooks/`：
@@ -123,7 +140,7 @@ src/
   entry/        单入口分发后的页面入口：model（3D）、plan（平面）
   render/       Three.js 层：浏览器入口、画质增强、空间锚点
     门店/        店铺场景、平面绘制、门店布局计算、编辑器/、结构/
-  domain/       领域绘制与数据：components/（柜体、设备、墙面、样式、解析）、products/（商品模型与清单）
+  domain/       领域绘制：components/（柜体、设备、墙面、样式、解析）、products/（商品模型与选项）
   data/         读取数据（sql.js 加载、草稿、发布）、配色方案、vendor/sql-wasm
 
 数据/门店设计.sqlite   ← 仓库根，唯一的数据库文件
@@ -134,6 +151,7 @@ src/
 - 改目录或改样式后必须跑第 8 套「页面冒烟」：模型页回归全过也可能别的页面已经白屏或缩略图不生成。
 - 跨目录引用注意相对深度：`pages/**`、`components/**`、`domain/**` 引用 `数据/` 都是 `../../`，`components/*/**` 与 `render/门店/**` 是 `../../../`，`render/门店/编辑器/**` 是 `../../../../`。
 - 门店相关页面不再按门店分目录：样式与逻辑共用一份，差异全部来自 SQLite。加门店只插数据，不要新建目录。
+- 业务数据不写进 JS：商品清单已从 `产品清单.js` 迁入 `products` 表，页面用 `loadProducts()` 读；以后新增同类数据照此办理（见「数据归属」）。
 - **数据库放仓库根的 `数据/门店设计.sqlite`**，代码与运行时（`读取数据.js`、`配色方案.js`、`vendor/sql-wasm`）在 `src/data/`。理由：这份 sqlite 是会被每次发布改写的二进制数据，放在 `src/` 会让源码目录出现二进制 diff。它由 `new URL('../../数据/门店设计.sqlite', import.meta.url)` 引用，构建时仍作为哈希资源产出（`dist/assets/门店设计-*.sqlite`）。
 - 改数据位置时**四处必须同步**：`src/data/读取数据.js` 的 fetch、发布流程的仓库路径（当前 `数据/门店设计.sqlite`）、`vite.config.js` 写回中间件、`src/lib/thumbnails.js` 的缓存键 URL。
 

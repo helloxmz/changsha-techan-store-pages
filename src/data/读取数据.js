@@ -38,6 +38,14 @@ export async function listStores() {
   }
 }
 
+// 商品清单存在 products 表里，不再写在 JS 里。
+export async function loadProducts() {
+  const database = await openDatabase();
+  return rows(database,
+    'SELECT id, name, category, form FROM products ORDER BY position, rowid')
+    .map(([id, name, category, form]) => ({id, name, category, form}));
+}
+
 export async function loadDesign(storeName) {
   const database = await openDatabase();
   try {
