@@ -162,6 +162,10 @@ export interface ModelState {
   ready: boolean;
   backend: string;
   message: string;
+  /** 模型就绪前显示在画布上的加载提示（含阶段），就绪后清空。 */
+  loadingText: string;
+  /** 加载失败原因；有值时画布显示错误而不是加载动画。 */
+  loadError: string;
   storeName: string;
   catalog: ComponentRecord[];
   fixtures: FixtureSummary[];

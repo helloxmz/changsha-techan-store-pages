@@ -4,6 +4,15 @@ const PORT = Number(process.env.CDP_PORT ?? 9333);
 const BASE = process.env.BASE_URL ?? 'http://localhost:5174';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// 静态检查：样式由页面模块自己 import（单入口后 index.html 不再有 <link>）。
+// 组件库曾漏掉 catalog.css 的 import，页面裸奔成默认列表样式，而当时这套回归全绿。
+const {readFileSync, readdirSync} = await import('node:fs');
+const {fileURLToPath} = await import('node:url');
+const pagesDir = fileURLToPath(new URL('../../src/pages/', import.meta.url));
+const unstyled = readdirSync(pagesDir)
+  .filter(file => /\.tsx$/.test(file))
+  .filter(file => !/import\s+['"]\.\.\/styles\/[\w-]+\.css['"]/.test(readFileSync(pagesDir + file, 'utf8')));
+
 const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
 const page = list.find(t => t.type === 'page');
 const ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -54,9 +63,18 @@ for (const [name, path, expect] of pages) {
   check(`${name}无 JS 异常`, errors.length === 0, errors[0] ?? '');
 }
 
-// 组件库缩略图：缩略图引擎在 src/lib/thumbnails.js，重构后必须仍能出图
+check('每个页面模块都 import 了样式表', unstyled.length === 0, unstyled.join(', '));
+
+// 组件库缩略图：缩略图引擎在 src/lib/thumbnails.ts，重构后必须仍能出图
 await send('Page.navigate', {url: BASE + '/?page=catalog'});
 await sleep(2500);
+// 样式真的生效：#catalog 必须是 catalog.css 给的网格列表，而不是浏览器默认的圆点列表
+const catalogStyle = await evalJs(`JSON.stringify({
+  display: getComputedStyle(document.querySelector('#catalog') ?? document.body).display,
+  listStyle: getComputedStyle(document.querySelector('#catalog') ?? document.body).listStyleType,
+})`).then(JSON.parse).catch(() => ({display: '', listStyle: ''}));
+check('组件库样式生效', catalogStyle.display === 'grid' && catalogStyle.listStyle === 'none',
+  `#catalog display=${catalogStyle.display} list-style=${catalogStyle.listStyle}`);
 for (let i = 0; i < 3; i++) {
   await evalJs(`document.querySelectorAll('.component-card')[${i}]?.scrollIntoView({block:'center'})`);
   await sleep(2800);

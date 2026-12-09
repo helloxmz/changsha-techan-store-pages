@@ -74,7 +74,7 @@ export function ComponentDetail({component, store, usage, busy, onClose, onSave}
     <div className="detail-grid">
       <div className="viewer">
         <iframe ref={frame} title="组件三维预览" src={previewUrl(store, id)} />
-        <p className="spec">拖动旋转，滚轮缩放</p>
+        <p className="spec">拖动旋转，滚轮或双指缩放</p>
       </div>
       <form id="style-form" onSubmit={submit}>
         <fieldset disabled={busy}>

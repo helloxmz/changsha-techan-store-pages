@@ -21,3 +21,14 @@ header .home-link{min-height:32px;margin:0;padding:2px 8px;font-size:13px}
 .controls input[type=range]{width:clamp(64px,10vw,126px)}
 .sheet{max-width:none}
 @media(max-width:1040px){aside{grid-row:auto}}
+
+/* 平面图标注字号是 16–21 个 SVG 单位，SVG 宽 2068。压到手机宽度（约 374px）后
+   标注只有 3.6px，等于不可读。手机上改为保持桌面尺度横向滑动：
+   1040px 时标注约 10px，与桌面一致。 */
+.plan-scroll-hint{display:none;margin:0 0 6px;font-size:12px;color:#53655b}
+@media(max-width:40rem){
+  .canvas{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .sheet{min-width:64rem}
+  .plan-scroll-hint{display:block}
+  .controls label{min-height:40px}
+}

@@ -12,6 +12,7 @@ export function createModelControls(initial: Partial<ModelState> = {}): ModelCon
   let state = {
     palette: 'warm-gray', view: 'overview', pan: false, ready: false, enhanced: false, busy: false,
     message: '', backend: '', roomHeight: 3.30, presets: [],
+    loadingText: '正在载入门店数据…', loadError: '',
     editing: false, layoutDirty: false, fixtures: [], selectedFixture: null,
     canUndo: false, canRedo: false, selectedCount: 0, selectedIds: [], selectionGap: null, autosaveAt: 0, dragMeasure: [],
     storeName: '', catalog: [],

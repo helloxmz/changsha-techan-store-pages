@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
+import '../styles/catalog.css';
 import '../lib/dev-guard';
 import {createRoot} from 'react-dom/client';
 import {loadDesign, saveComponentDraft} from '../data/readData';

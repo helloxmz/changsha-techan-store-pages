@@ -88,3 +88,36 @@ input[type="color"] { width: 3rem; padding: .24rem; }
   background: #fffdf6;
   border-radius: .35rem;
 }
+
+/* 手机端：两列卡片。单列时 15 个组件要滚 6000px 以上，首屏几乎看不到清单。
+   同时收紧头部，让第一张卡片落在首屏内。 */
+@media (max-width: 40rem) {
+  main { padding: 1rem; }
+  header { padding-bottom: .8rem; }
+  h1 { margin: .5rem 0 .25rem; font-size: 1.7rem; }
+  header p { font-size: .92rem; }
+  .filters { margin-block: 1rem .5rem; }
+  #catalog { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .6rem; }
+  .card-caption { padding-inline: .5rem; }
+  .card-caption .name, .component-name, .product-name { font-size: .95rem; }
+  .spec { font-size: .78rem; }
+  .card-dimensions { font-size: .78rem; }
+  .inline-preview-action { bottom: .35rem; right: .35rem; padding: .25rem .4rem; font-size: .75rem; }
+  iframe { height: clamp(12rem, 38vh, 20rem); }
+  dialog { width: calc(100% - 1rem); padding: 1rem; }
+  /* 关闭按钮在窄屏会被 flex 压窄成竖排两行 */
+  dialog button { white-space: nowrap; flex: none; }
+}
+
+/* 缩略图未就绪时的占位：转圈 + 文字，和模型页的加载态保持一致 */
+.card-preview > span, .card-preview > p[role="status"] {
+  display: grid; justify-items: center; gap: 8px; margin: 0;
+}
+.card-preview > span::before, .card-preview > p[role="status"]::before {
+  content: ''; width: 22px; height: 22px; border: 2px solid #d2dbcd; border-top-color: #4c6155;
+  border-radius: 50%; animation: card-spin .9s linear infinite;
+}
+@keyframes card-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .card-preview > span::before, .card-preview > p[role="status"]::before { animation: none; border-top-color: #d2dbcd; }
+}

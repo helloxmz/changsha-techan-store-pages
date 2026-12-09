@@ -1,4 +1,4 @@
-import {useEffect, useSyncExternalStore} from 'react';
+import {useEffect, useLayoutEffect, useRef, useSyncExternalStore} from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 import {createModelControls, layers} from '../state/modelControls';
@@ -12,6 +12,18 @@ import '../styles/editor.css';
 function ModelPage({controls}: {controls: ModelControls}) {
   const state = useSyncExternalStore(controls.subscribe, controls.getSnapshot) as ModelState;
   const actions = controls.actions;
+  // 图层面板：窄屏（手机）默认收起，宽屏始终展开。用 JS 而不是 open 属性，
+  // 因为只有手机需要折叠头；同时避开不支持 ::details-content 的浏览器。
+  const fold = useRef(null);
+  useLayoutEffect(() => {
+    const wide = window.matchMedia('(min-width: 40.0625rem)');
+    const sync = () => {
+      if (fold.current) fold.current.open = wide.matches;
+    };
+    sync();
+    wide.addEventListener('change', sync);
+    return () => wide.removeEventListener('change', sync);
+  }, []);
   useEffect(() => {
     if (!state.message) return undefined;
     const timer = setTimeout(() => controls.update({message: ''}), 2600);
@@ -69,6 +81,8 @@ function ModelPage({controls}: {controls: ModelControls}) {
 <span role="status">{state.backend && '渲染器：' + state.backend}</span>
 <span role="status">{state.message}</span>
 </div>
+<details className="tools-fold" ref={fold}>
+<summary>图层与配色</summary>
 <div className="toolbar toolbar-secondary">
 <div className="toolbar-group" role="group" aria-label="模型图层">
 {Object.entries(layers).map(([id, label]) =>
@@ -80,6 +94,7 @@ function ModelPage({controls}: {controls: ModelControls}) {
 </div>
 <FinishPresetEditor controls={controls} state={state} />
 </div>
+</details>
 </div>
 <div className={state.editing ? 'workspace workspace--editing' : 'workspace'}
   onDragOver={event => {
@@ -96,6 +111,13 @@ function ModelPage({controls}: {controls: ModelControls}) {
     controls.actions.dropComponent(id, event.clientX, event.clientY);
   }}>
 <div id="viewport" aria-label="可旋转的门店三维模型">
+  {!state.ready && !state.loadError && <div className="viewer-loading" role="status" aria-live="polite">
+    <div className="viewer-loading-body">
+      <span className="viewer-spinner" aria-hidden="true"></span>
+      <span className="viewer-loading-text">{state.loadingText || '正在加载 3D 模型…'}</span>
+    </div>
+  </div>}
+  {!state.ready && state.loadError && <p className="error viewer-load-error" role="alert">{state.loadError}</p>}
   <output id="tip" hidden></output>
   {(state.dragMeasure ?? []).map((item, index) => <span key={index}
     className={'measure measure--' + item.tone}
@@ -104,7 +126,7 @@ function ModelPage({controls}: {controls: ModelControls}) {
 {state.editing && <LayoutEditor controls={controls} state={state} />}
 </div>
 {state.message && <div className="toast" role="status">{state.message}</div>}
-<p id="status">拖动旋转。开启「平移」后拖动画面，也可按住 Shift 拖动。选择视角可重新居中。滚轮缩放，点击构件查看尺寸。橙色 P 为插座，紫色 C 为摄像头。墙体采用剖切表达，设备安装标高与未指定柜高为示意。左右沿墙组合柜为 0.70 m 带门底柜加 1.45 m 展示上柜，总高 2.15 m。</p>
+<p id="status"><span className="hint-pointer">拖动旋转。开启「平移」后拖动画面，也可按住 Shift 拖动。选择视角可重新居中。滚轮缩放，点击构件查看尺寸。</span><span className="hint-touch">单指拖动旋转，双指捏合缩放，双指拖动平移。选择视角可重新居中，点按构件查看尺寸。{' '}</span>橙色 P 为插座，紫色 C 为摄像头。墙体采用剖切表达，设备安装标高与未指定柜高为示意。左右沿墙组合柜为 0.70 m 带门底柜加 1.45 m 展示上柜，总高 2.15 m。</p>
 </main>
   );
 }

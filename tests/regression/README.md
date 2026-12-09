@@ -25,7 +25,7 @@
 | `05-multi-select.mjs` | 多选、整组拖动与形状保持、整组对齐、整组移出与撤销 |
 | `06-safety-and-distribute.mjs` | 两件净距、Esc 取消拖动、自动保存、离开保护、等距分布 |
 | `07-angle-and-reuse.mjs` | 任意角度包围盒数学、插墙拒绝、净距标签、布局 JSON 导出与导入 |
-| `08-page-smoke.mjs` | 五个入口都能渲染且无 JS 异常、组件库缩略图仍能生成 |
+| `08-page-smoke.mjs` | 五个入口都能渲染且无 JS 异常、每个页面模块都 import 了自己的样式表、组件库样式真的生效（`#catalog` 为网格列表）、组件库缩略图仍能生成、组件详情能打开 |
 | `09-screenshot-hash.mjs` | 模型页 overview 整页截图哈希 = `50e260c2`（改动结构/材质后逐像素未变） |
 | `10-component-preview-hash.mjs` | 组件库岛台预览页整页截图哈希 = `6e164d42`（验 `component-preview` 路径未被结构/配色改动影响） |
 
