@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {listStores, readDraft, discardDraft, publishDatabase} from '../data/读取数据';
 import {StorePreview} from '../components/home/StorePreview';
 import '../styles/home.css';
-import '../lib/dev-guard.js';
+import '../lib/dev-guard';
 
 function Home() {
   const [stores, setStores] = useState([]);
