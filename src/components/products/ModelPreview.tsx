@@ -1,8 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {createRenderer} from '../../render/浏览器入口';
+import {createRenderer} from '../../render/browserEntry';
 import {mountModelCanvas} from '../ModelCanvas';
-import {createProductScene} from '../../domain/products/商品场景';
+import {createProductScene} from '../../domain/products/productScene';
 
 export default function ProductPreview({product, compact = false}) {
   const hostRef = useRef(null);

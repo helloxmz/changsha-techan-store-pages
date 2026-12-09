@@ -1,5 +1,5 @@
-import {createFixtureResolver} from '../../domain/components/解析组件';
-import {createLayoutGeometry} from './门店布局计算';
+import {createFixtureResolver} from '../../domain/components/fixtureResolver';
+import {createLayoutGeometry} from './storeLayoutGeometry';
 
 import type {ComponentRecord, StoreData} from '../../types';
 

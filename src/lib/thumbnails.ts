@@ -5,7 +5,7 @@ export const sizeOf = component => [component.width_m, component.depth_m, compon
   .filter(value => value !== null).map(value => value.toFixed(2)).join(' × ');
 let previewQueue = Promise.resolve();
 const thumbnails = new Map();
-const databaseUrl = new URL('../../数据/门店设计.sqlite', import.meta.url).href;
+const databaseUrl = new URL('../../data/store-design.sqlite', import.meta.url).href;
 
 export function getThumbnail(store, id, style, isActive) {
   const key = JSON.stringify([databaseUrl, store, id, style.body, style.accent, style.finish]);

@@ -1,5 +1,5 @@
 import {mountModelPage} from '../pages/ModelPage';
-import {loadDesign, showDataError, openPreferences} from '../data/读取数据';
+import {loadDesign, showDataError, openPreferences} from '../data/readData';
 
 const params = new URLSearchParams(location.search);
 // 单入口：门店来自 ?store=；路径回退兼容旧链接。
@@ -31,8 +31,8 @@ async function startModel() {
   let renderer;
   let message = '无法加载 3D 模型脚本。请刷新页面重试。';
   try {
-    const {THREE, createRenderer, loadEnhancedRendering} = await import('../render/浏览器入口');
-    const {renderStoreModel} = await import('../render/门店/店铺场景');
+    const {THREE, createRenderer, loadEnhancedRendering} = await import('../render/browserEntry');
+    const {renderStoreModel} = await import('../render/store/storeScene');
     const modelPreferences = embedded ? {} : await openPreferences().catch(error => {
       console.warn('无法读取模型偏好，使用默认设置。', error);
       return {};

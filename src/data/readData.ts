@@ -1,4 +1,4 @@
-import {validateFinishPreset} from './配色方案';
+import {validateFinishPreset} from './colorScheme';
 
 const sqlite = loadScript(new URL('./vendor/sql-wasm.js', import.meta.url))
   .then(() => globalThis.initSqlJs({
@@ -8,7 +8,7 @@ const sqlite = loadScript(new URL('./vendor/sql-wasm.js', import.meta.url))
 let loadedBytes;
 
 async function openDatabase() {
-  const response = await fetch(new URL('../../数据/门店设计.sqlite', import.meta.url));
+  const response = await fetch(new URL('../../data/store-design.sqlite', import.meta.url));
   if (!response.ok) throw new Error('SQLite HTTP ' + response.status);
   const SQL = await sqlite;
   loadedBytes = new Uint8Array(await response.arrayBuffer());
@@ -118,7 +118,7 @@ function readFinishPresets(database) {
 }
 
 const githubFile = 'https://api.github.com/repos/helloxmz/changsha-techan-store-pages/contents/'
-  + ['数据', '门店设计.sqlite'].map(encodeURIComponent).join('/');
+  + ['数据', 'store-design.sqlite'].map(encodeURIComponent).join('/');
 
 function base64(bytes) {
   let binary = '';
@@ -215,7 +215,7 @@ export function saveFinishPresetDraft(value) {
   });
 }
 
-// 仅本地开发服务器可用：把当前草稿写回 数据/门店设计.sqlite。
+// 仅本地开发服务器可用：把当前草稿写回 data/store-design.sqlite。
 export async function writeDatabaseFile() {
   if (!import.meta.env.DEV) throw new Error('只有本地开发服务器支持写入项目数据库。');
   const draft = readDraft();

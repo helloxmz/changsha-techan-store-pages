@@ -2,8 +2,8 @@ import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from 'reac
 import '../lib/dev-guard';
 import type {Product} from '../types';
 import {createRoot} from 'react-dom/client';
-import {loadProducts, showDataError} from '../data/读取数据';
-import {modelIds} from '../domain/products/商品模型选项';
+import {loadProducts, showDataError} from '../data/readData';
+import {modelIds} from '../domain/products/productModelOptions';
 import '../styles/catalog.css';
 import '../styles/products.css';
 

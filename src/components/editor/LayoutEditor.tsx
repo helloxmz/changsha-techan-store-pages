@@ -1,5 +1,5 @@
 import {useRef, useState} from 'react';
-import {writeDatabaseFile} from '../../data/读取数据';
+import {writeDatabaseFile} from '../../data/readData';
 import type {ModelControls, ModelState} from '../../types';
 
 export function LayoutEditor({controls, state}: {controls: ModelControls; state: ModelState}) {
@@ -21,7 +21,7 @@ export function LayoutEditor({controls, state}: {controls: ModelControls; state:
   }
 
   async function writeFile() {
-    if (!confirm('把当前布局写入项目的 数据/门店设计.sqlite？这会直接修改仓库里的文件。')) return;
+    if (!confirm('把当前布局写入项目的 data/store-design.sqlite？这会直接修改仓库里的文件。')) return;
     setBusy(true);
     setStatus('正在写入项目数据库…');
     try {
@@ -118,7 +118,7 @@ export function LayoutEditor({controls, state}: {controls: ModelControls; state:
     </div>
     {import.meta.env.DEV && <div className="editor-bar">
       <button type="button" onClick={writeFile} disabled={busy}>写入项目数据库</button>
-      <span className="editor-hint-inline">仅本地开发可用，会修改 数据/门店设计.sqlite</span>
+      <span className="editor-hint-inline">仅本地开发可用，会修改 data/store-design.sqlite</span>
     </div>}
     <div className="editor-bar">
       <button type="button" onClick={exportLayout}>导出布局</button>

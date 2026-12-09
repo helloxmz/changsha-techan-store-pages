@@ -8,7 +8,7 @@
 
 - 在项目根目录运行 `./start.sh`。脚本通过 Vite 启动本地开发服务，React 插件提供 Fast Refresh。打开终端显示的地址。手动启动可运行 `npm ci` 再运行 `npm run dev`。
 - **单入口**：整个站点只有一个 `index.html`，加载 `src/App.ts`，按查询参数分发：
-  `?page=home|model|plan|catalog|products`，门店用 `?store=<门店名>`，`edit` / `component-preview` / `store-preview` 等参数原样透传。`渲染/`、`组件库/`、`产品库/`、`门店/` 已并入 `src/`；**数据库单独放在仓库根的 `数据/`**（数据不是源码，见下方说明）。顶层只剩 `src/`、`数据/`、`测试/`、`index.html` 与配置。
+  `?page=home|model|plan|catalog|products`，门店用 `?store=<门店名>`，`edit` / `component-preview` / `store-preview` 等参数原样透传。早期的中文目录（渲染、组件库、产品库、门店）已并入 `src/`；**数据库单独放在仓库根的 `data/`**（数据不是源码，见下方说明）。顶层只剩 `src/`、`data/`、`tests/`、`docs/`、`index.html` 与配置。
 - 新增门店 = **一条 `stores` 记录 + 若干 `fixtures` 记录**，不再需要任何目录或 HTML。已用只插数据的方式实测：新店按自己的层高、轮廓、招牌文字正常出图。
 - HTML 只做入口：`doctype`、`meta`、`title`、`#app`、一行模块脚本。样式放 `src/styles/*.css` 并在对应 JSX/JS 里 `import`，不写内联 `<style>` 或业务 `<script>`；`file://` 提示统一走 `src/lib/dev-guard.ts`。
 - `npm run build` 生成 `dist/`，`npm run preview` 用于本地查看构建结果。GitHub Pages 的来源为 GitHub Actions，由 `.github/workflows/pages.yml` 构建并发布 `dist/`。
@@ -37,8 +37,8 @@
 ### 3D 建模流程
 
 1. **先确认任务范围。** 区分实际摆位与尺寸调整、组件造型调整、材质与渲染调整。仅优化效果时沿用现有摆位、尺寸和设备净空。尺寸缺少实测时沿用有据可查的示意值并标注待测，保留设计值与实测值的区别。
-2. **以 SQLite 为数据来源。** 门店尺度、点位及组件定义来自 `数据/门店设计.sqlite`。新增或调整组件时沿用稳定的组件 ID 和点位 ID，经 `src/domain/components/解析组件.ts` 解析标准规格与点位覆盖。平面图与 3D 使用同一份布局，沿用项目现有坐标换算，检查宽、深、高和朝向，尤其是靠墙柜、入口设备和门扇。
-3. **复用组件绘制。** 能跨门店复用的柜体、设备和主题墙放进 `src/domain/components/` 的对应绘制代码，门店专属结构放 `src/render/门店/结构/`。用清晰的几何轮廓、台面和立面表达主要体积，再补门缝、把手和陈列细节。多数相同小物件优先评估实例化或共享几何体、材质。
+2. **以 SQLite 为数据来源。** 门店尺度、点位及组件定义来自 `data/store-design.sqlite`。新增或调整组件时沿用稳定的组件 ID 和点位 ID，经 `src/domain/components/fixtureResolver.ts` 解析标准规格与点位覆盖。平面图与 3D 使用同一份布局，沿用项目现有坐标换算，检查宽、深、高和朝向，尤其是靠墙柜、入口设备和门扇。
+3. **复用组件绘制。** 能跨门店复用的柜体、设备和主题墙放进 `src/domain/components/` 的对应绘制代码，门店专属结构放 `src/render/store/structure/`。用清晰的几何轮廓、台面和立面表达主要体积，再补门缝、把手和陈列细节。多数相同小物件优先评估实例化或共享几何体、材质。
 4. **保留可读的视角。** 用斜视看整体，入口和店尾视角检查朝向及遮挡，俯视核对过道和净空。尺寸与机电标签沿用独立显示开关。写实渲染用于比较效果，施工判断以经核实的尺寸和现场条件为准。
 
 ### 门店材质和渲染方案
@@ -77,11 +77,14 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 ## 布局编辑器（?edit）
 
 - 入口：首页门店卡片「编辑 3D 布局」→ `?page=model&store=<店>&edit`；模型页工具栏「布局编辑」可切换进出。
-- 分工：`src/pages/ModelPage.tsx`（页面）+ `src/state/modelControls.ts`（状态）+ `src/components/editor/*`（面板）管交互；`src/render/门店/店铺场景.ts` 管门店几何、命中、拖动状态机与撤销；可复用的计算与指示在 `src/render/门店/编辑器/`。新交互经 `controls.actions.*` 暴露，不要在 React 里直接改场景对象。
-- `src/render/门店/编辑器/` 三个工厂，新增门店可直接复用（都靠注入依赖，不碰门店几何）：
-  - `布局计算.js` — `createLayoutMath({storeData, isPlaced})`：单位换算、吸附步长、包围盒、碰撞、贴合、净距、摘要
-  - `指示.js` — `createIndicatorLayer({THREE, scene, camera, surface, renderer, storeData, previewComponent, X, Z, math, isPlaced, getSelected})`：参考线、网格、落点轮廓、整组包围框、净距标签
-  - `落盘.js` — `createFixtureStore({storeData})`：序列化与草稿保存
+- 分工：`src/pages/ModelPage.tsx`（页面）+ `src/state/modelControls.ts`（状态）+ `src/components/editor/*`（面板）管交互；`src/render/store/storeScene.ts` 管门店几何、命中、拖动状态机与撤销；可复用的计算与指示在 `src/render/store/editor/`。新交互经 `controls.actions.*` 暴露，不要在 React 里直接改场景对象。
+- `src/render/store/editor/` 六个工厂，新增门店可直接复用（都靠注入依赖，不碰门店几何）：
+  - `layoutMath.ts` — `createLayoutMath({storeData, isPlaced})`：单位换算、吸附步长、包围盒、碰撞、贴合、净距、摘要
+  - `indicators.ts` — `createIndicatorLayer({THREE, scene, camera, surface, renderer, storeData, previewComponent, X, Z, math, isPlaced, getSelected})`：参考线、网格、落点轮廓、整组包围框、净距标签
+  - `persist.ts` — `createFixtureStore({storeData})`：序列化与草稿保存
+  - `alignActions.ts` — `createAlignActions({...})`：对齐（单件/整组/组内对齐）、等距分布、角度与数值定位。只读 `selection`，落位仍经 `setFixtureCenter`/`placeFixtureRaw`，碰撞与越界规则不在这里。`moveGroupBy` 留在场景，因为多选拖动也用它
+  - `selection.ts` — `createSelection({...})`：raycast 拾取（含细长构件的就近退化）、选择集与多选、高亮/选中描边、按柜体派发 hover/select。**选择集、悬停件与高亮缓存由模块自持**，场景通过返回值引用；`lastBlocker` 这类写入方仍在场景
+  - `pointerController.ts` — `createPointerController({...})`：pointerdown/move/up（含双指缩放与平移）、拖动状态机与贴停、Esc 取消、键盘快捷键、`zoomBy` 与滚轮。**相机标量经 `view` 访问器读写**（真正的 `let angle/elevation/span/focusY` 仍在场景，`draw()`/`setView()`/`saveSettings()` 不用改）；返回 `{zoomBy, cancelWheelTimer}`
   门店文件里解构回同名使用（`const {rotatedHalf, clampCenter} = layoutMath`），所以调用点无需改写；新增依赖时同样通过参数注入，不要在模块内引用 `fixtureGroups`、`edit` 这类场景局部变量。
 - 单位：平面坐标 1 单位 ≈ 3.93 mm（x）/ 3.73 mm（y），基准是 `stores.layout.scale`（每米单位数）。所有"米"的显示、吸附步长、碰撞与净空容差都要经 scale 换算，不要按 1000 直接除。
 - fixtures 数据：`x/y` 是**未旋转矩形的左下角**，不是中心；`rot` 可选（0/90/180/270），缺省朝向由绘制代码按 kind 与 `side` 决定。保存时按构件上的 `rawKeys` 只写回原有或被编辑的键，避免把组件标准规格固化进明细。
@@ -99,12 +102,13 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 整组拖动时另画整组包围框（4 条贴地细条）；单件中心点标记会被柜体自身遮住，所以落点用轮廓而不是点。
 - 复用：编辑器可导出/导入布局 JSON（`{store, version, fixtures:[{componentId,left,front,rot}]}`），导入按组件 ID 重建，原位置被占用时落到附近空位——这是跨门店复用同一套摆位的机制。
 - 多门店：门店名一律取 `state.storeName`（来自 URL 路径），页面标题随之更新。门店专属外观已进数据：`layout.shopTitle`（text / glyphWidth / gap / color）与 `layout.storage`（wallHeight / curtainHeight），缺省时回退到原值。
-- 招牌与小仓库已各自成组件：`src/render/门店/结构/招牌.ts`（门头墙垛 + 招牌板 + 文字画布 + 品牌 logo 落点）与 `src/render/门店/结构/小仓库.ts`（地坪 + 三面墙 + 顶杆 + 布帘）。尺寸、标高、配色全部取自 `layout.sign` 与 `layout.storage`，缺省回退到原值；实测改宽高后招牌与布帘按比例变化。
+- 招牌、小仓库、岛台、外壳已各自成模块：`structure/shopSign.ts`（门头墙垛 + 招牌板 + 文字画布 + 品牌 logo 落点）、`structure/storage.ts`（地坪 + 三面墙 + 顶杆 + 布帘）、`structure/island.ts`（三层台面 + 门板 + 编号）、`structure/shell.ts`（地坪、墙基、天花、墙面、挂袋、吊牌、射灯、总高标注）。尺寸、标高、配色全部取自 `layout.*` 与 `stores` 数据，缺省回退到原值；实测改宽高后招牌与布帘按比例变化。
+- **品牌 logo 是资源文件**：`src/assets/brand-logo.png`（由 `import` 拿 URL），不再以 17.8 KB base64 内联在场景源码里。`brandLogo.onload` 仍负责裁边、换底色并画到招牌画布/冷柜/主题墙。
 - 组件之间只通过参数交换：招牌把 `signArt / signTexture / signPixelsPerMeter / titleStart` 交给场景画品牌 logo，小仓库把 `storageFront / storageWallHeight` 交给左墙分段。新增结构照此办理，不要把场景闭包直接带进模块。
 - 新增门店若要不同结构，先把它参数化进 `layout`，不要复制渲染器——每个门店目录带一份 2422 行副本正是这次重构要消除的问题。
 - 保存：写入 SQLite 草稿的 `fixtures`，并重建该门店的 `component_usage`；发布仍在首页完成。
-- 落盘：草稿只在浏览器 `localStorage`（键 `changsha-store:database-draft`），**不会自动改项目里的 sqlite**。本地开发可用编辑器里的「写入项目数据库」，经 Vite 中间件 `POST /__write-database` 写回 `数据/门店设计.sqlite`（仅 `apply: 'serve'`，校验 SQLite 魔数与最小体积）；生产构建没有这条通道。写回前会先固化当前布局，避免把旧草稿写进文件。
-- 验收：`npm run build` 加 `./测试/回归/运行.sh`（八套断言：交互七套 + 页面冒烟，见 `测试/回归/README.md`）。改动选中、拖动或碰撞代码后必须全套重跑——这类重构曾三次误删依赖函数（`setSelectionTint`、`alignToGuides`、`lastBlocker`），导致选中与拖动整体失效，而构建始终通过。
+- 落盘：草稿只在浏览器 `localStorage`（键 `changsha-store:database-draft`），**不会自动改项目里的 sqlite**。本地开发可用编辑器里的「写入项目数据库」，经 Vite 中间件 `POST /__write-database` 写回 `data/store-design.sqlite`（仅 `apply: 'serve'`，校验 SQLite 魔数与最小体积）；生产构建没有这条通道。写回前会先固化当前布局，避免把旧草稿写进文件。
+- 验收：`npm run build` 加 `./tests/regression/run.sh`（八套断言：交互七套 + 页面冒烟，见 `tests/regression/README.md`）。改动选中、拖动或碰撞代码后必须全套重跑——这类重构曾三次误删依赖函数（`setSelectionTint`、`alignToGuides`、`lastBlocker`），导致选中与拖动整体失效，而构建始终通过。
 
 ## 数据归属（长期约定）
 
@@ -112,42 +116,45 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 | 内容 | 现状 |
 | --- | --- |
-| 门店、构件、摆位、用量、配色方案、商品清单 | 已在 `数据/门店设计.sqlite`（`stores` / `components` / `fixtures` / `component_usage` / `finish_presets` / `products`） |
+| 门店、构件、摆位、用量、配色方案、商品清单 | 已在 `data/store-design.sqlite`（`stores` / `components` / `fixtures` / `component_usage` / `finish_presets` / `products`） |
 | 门店专属外观：招牌文字与尺寸、小仓库墙高、配色 | 已在 `stores.layout` 的 `shopTitle` / `sign` / `storage` 字段 |
 | 组件语义：底标高、是否参与碰撞、是否墙面饰面 | 已在 `components` 表的 `base_elevation` / `collision` / `wall_finish` 列 |
 | 门店几何基准：墙线、坐标原点 | 由 `layout.footprint` 推导，不存也不写死 |
-| 商品清单（原 `产品清单.ts`） | 已迁到 `products` 表；页面经 `loadProducts()` 读取 |
+| 商品清单（原产品清单文件） | 已迁到 `products` 表；页面经 `loadProducts()` 读取 |
 
-组件语义也进了库：`components` 表的 `base_elevation`、`collision`、`wall_finish` 三列。`解析组件.js` 把它们挂到 fixture 上，碰撞与高度判断读字段，**不再按 `kind` 字符串在代码里枚举**。新增组件类型只加数据，不用改判断逻辑。
+组件语义也进了库：`components` 表的 `base_elevation`、`collision`、`wall_finish` 三列。`fixtureResolver.ts` 把它们挂到 fixture 上，碰撞与高度判断读字段，**不再按 `kind` 字符串在代码里枚举**。新增组件类型只加数据，不用改判断逻辑。
 
 仍留在代码里、**不按数据处理**的两类：
 
 - 计算规则与容差：吸附步长、碰撞容差、通道建议宽度。这些是算法参数，改动会同时改变行为，不适合让数据决定。
-- 配色角色的词表（`配色方案.js` 的 `finishRoles` / `finishFields`）：角色名与默认色和渲染代码里的材质映射一一对应，加角色必须有对应渲染支持，否则会多出一个点了没反应的空选项。它是「渲染能力清单」而不是业务数据，故留在代码；用户实际的配色值在 `finish_presets` 表。
+- 配色角色的词表（`colorScheme.ts` 的 `finishRoles` / `finishFields`）：角色名与默认色和渲染代码里的材质映射一一对应，加角色必须有对应渲染支持，否则会多出一个点了没反应的空选项。它是「渲染能力清单」而不是业务数据，故留在代码；用户实际的配色值在 `finish_presets` 表。
 
 门店几何不再有写死的兜底：`WALL`（墙线）与 `ORIGIN`（坐标原点）由 `layout.footprint` 推导——墙线取轮廓包围盒，原点取包围盒中心。换门店自动适配，不存在"用了别家店坐标"的风险。
 
-改表结构时同步更新：`src/data/读取数据.ts` 的读写函数、发布流程（发布整份 sqlite，无需额外配置）、以及第 8 套冒烟回归。
+改表结构时同步更新：`src/data/readData.ts` 的读写函数、发布流程（发布整份 sqlite，无需额外配置）、以及第 8 套冒烟回归。
 
 ## 语言与类型（TypeScript）
 
 **src/ 全部为 TypeScript**：含 JSX 用 `.tsx`，其余用 `.ts`，不再有 `.js/.jsx`。类型定义集中在 `src/types.ts`（`StoreData` / `StoreLayout` / `Fixture` / `ComponentRecord` / `ModelState` / `ModelControls` 等，都对应真实表结构与真实返回值）。
 
 - 新增文件一律 `.ts` / `.tsx`；`index.html` 入口指向 `src/App.ts`。
-- 相对导入**不带扩展名**（`from '../data/读取数据'`），由 bundler 解析；不要写 `.js` 后缀。
+- 相对导入**不带扩展名**（`from '../data/readData'`），由 bundler 解析；不要写 `.js` 后缀。
 - 类型检查：`npm run typecheck`（`tsc --noEmit`）。`npm run build` 走 Vite，不做类型检查，所以**构建通过不代表类型正确**。
-- **`npm run typecheck` 已归零**（从 221 逐步收敛到 0）。`npm run lint` 0 error、`npm run build` 通过、八套回归 113 项全过。
-- **组件化阶段 1、2 已完成**：`mountModelCanvas` 支持 `children`；`src/render/门店/组件/Fixture.tsx` 的 `FixtureView` 接管**除岛台外的全部 22 个柜体**，门头/小仓库（无 componentId）与岛台仍走命令式路径。截图哈希与迁移前逐像素一致。
+- **`npm run typecheck` 已归零**（从 221 逐步收敛到 0）。`npm run lint` 0 error（3 条 warning 均为 hooks 依赖提示）、`npm run build` 通过、八套回归 **114 项**全过。
+- **截图哈希基准 `50e260c2`**：模型页 overview 整页 PNG（1440×1000、DPR 1、WebGL 2/WebGPU 实际后端下的无头 Chrome），sha256 前 8 位。用 `tests/regression/09-screenshot-hash.mjs` 复现（需先起 dev server 与无头 Chrome），改动结构/材质后必须与基准一致。
+- **组件化阶段 1、2 已完成**：`mountModelCanvas` 支持 `children`；`src/render/store/components/Fixture.tsx` 的 `FixtureView` 接管 22 个柜体，门头/小仓库（无 componentId）仍走命令式路径。截图哈希与迁移前逐像素一致。
 - **组件化柜体挂载后必做三件事**（少一件都会静默出错）：`applyFinishPalette()`（否则不着色，看起来像整体色偏）、`applyShadowFlags()`（否则不投影）、`publishFixtures(false)`（否则不进构件列表）。
 - 柜体挂在 `fixtureLayer`（场景中「原先画柜体」的位置）而不是直接挂 scene，保持透明材质的混合次序。
-- **结构组件化用 `<StructureView>`**（`src/render/门店/组件/Structure.tsx`）：`build(parent)` 里仍调现有工厂（把 `scene` 参数换成层级 Group 即可），组件只管构建时机与挂载。
+- **结构组件化用 `<StructureView>`**（`src/render/store/components/Structure.tsx`）：`build(parent)` 里仍调现有工厂（把 `scene` 参数换成层级 Group 即可），组件只管构建时机与挂载。
 - **小仓库已组件化**：墙体需要的 `storageFront / storageWallHeight` 改为直接从 `fixture('storage')` 与 `layout.storage` 计算，不再依赖组件返回值。
 - **招牌尚未组件化**：它的 `signArt` 供抽屉读字体、品牌 logo 在图片 `onload` 后画到招牌画布上；组件化后存在竞态（`signParts` 可能还是 null，logo 静默不画，实测差 2937 像素）。修法是抽出 `paintLogo()` 并在招牌构建后按 `brandLogo.complete` 补跑。
-- **墙体/天花板/岛台尚未组件化**：无外部依赖，可直接套 `<StructureView>`。
+- **岛台已组件化**：`src/render/store/structure/island.ts` 的 `createIsland({...})` 把三层台面、门板与编号画进传入的 `layer`，`wrap` 回调仍调用场景的 `wrapFixture()`，因此拖动/选中/旋转与组件库预览行为不变。
+- **结构组件挂载后必须补 `applyFinishPalette()`**，且**预览模式也要补**：岛台在 R3F 挂载后才建材质，旧的「仅非预览补跑」会让组件库预览里的岛台拿不到配色预设（实测整块偏暗，差 6203 字节）。现在 `redraw` 里无条件跑一次（幂等），`applyShadowFlags()`/`publishFixtures()` 仍只在非预览跑。
+- **外壳已抽成模块（不是 `<StructureView>`）**：`structure/shell.ts` 的 `createShell({...})` 在场景里同步调用，返回 `ceiling / leftWall / rightWall / productSigns / trackLights / heightGuide` 供图层开关使用。没走组件化是因为这些组在构建后立刻被 `setLayer` 与拾取引用，异步挂载只会多一层时序依赖。
 - **阶段 4a 已完成**：保留中央 raycast 拾取（已验证稳定），场景提供 `controls.actions.subscribeFixture(id, {onHover, onSelect})`，`FixtureView` 订阅后持有自己的局部状态。要给某个柜体加独立交互，只需改 `FixtureView`，不必碰中央状态机。实测派发与退订都正确。
 - **阶段 4b（拖动状态机迁进组件）评估后不做**：`dragFixture` 依赖 `fixtureSnapshot()`、多选整组、落点/参考线指示器、网格模式与画布 `setPointerCapture`，是全局状态；塞进单柜组件只会更难推理。R3F 的 `onPointerDown` 也不派发给命令式挂进 `fixtureLayer` 的对象，改用 `<primitive>` 会破坏渲染顺序。**拖动逻辑留在场景层，组件的 React 边界止于「构建 + 挂载 + 交互订阅」。**
 - 至此组件化迁移收尾：柜体全部组件化（阶段 1、2）、单柜交互入口（4a）已交付；阶段 3、4b 有明确的不做理由。
-- 继续收敛的顺序：`平面绘制.ts` → `编辑器/*` → `结构/*` → 最后 `店铺场景.ts`（建议按绘制函数逐个加类型，一次一个函数并跑回归）。**不要**用整文件 `@ts-nocheck` 或全量 `as any` 制造零错误。
+- 继续收敛的顺序：`planDrawing.ts` → `editor/*` → `structure/*` → 最后 `storeScene.ts`（建议按绘制函数逐个加类型，一次一个函数并跑回归）。**不要**用整文件 `@ts-nocheck` 或全量 `as any` 制造零错误。
 - **不接受**用整文件 `// @ts-nocheck` 或全量 `as any` 制造"零错误"假象；宁可保留错误并逐步收敛。
 
 ## 工程规范（对齐参考项目）
@@ -183,23 +190,23 @@ src/
   styles/       每个页面或组件模块一份 CSS，由对应模块 import
   lib/          跨模块工具：dev-guard、thumbnails（缩略图队列与缓存）
   entry/        单入口分发后的页面入口：model（3D）、plan（平面）
-  render/       Three.js 层：浏览器入口、画质增强、空间锚点
-    门店/        店铺场景、平面绘制、门店布局计算、编辑器/、结构/
+  render/       Three.js 层：browserEntry、enhancement、spatialAnchors
+    store/      storeScene、planDrawing、storeLayoutGeometry、editor/、structure/、components/
   domain/       领域绘制：components/（柜体、设备、墙面、样式、解析）、products/（商品模型与选项）
   data/         读取数据（sql.js 加载、草稿、发布）、配色方案、vendor/sql-wasm
 
-数据/门店设计.sqlite   ← 仓库根，唯一的数据库文件
+data/store-design.sqlite   ← 仓库根，唯一的数据库文件
 ```
 
 - 新增页面放 `pages/`，新增面板或画布组件放 `components/`（编辑器相关进 `components/editor/`），状态容器放 `state/`，样式放 `styles/`。不要在 `src/` 根目录再加业务文件。
 - 扩展名按内容定：**含 JSX 的用 `.tsx`，其余用 `.ts`**。`src/App.ts` 只做动态 import 分发、不含 JSX，所以是 `.ts`；页面与组件都是 `.tsx`。
 - 单文件职责：页面只做布局与状态绑定；交互逻辑放组件；状态与动作放 `state/`。`ModelPage.jsx` 曾把状态容器、三个面板和页面写在同一个 500 行文件里，`Catalog.jsx` 曾同时装着缩略图引擎和三个组件，均已按此拆分。
 - 改目录或改样式后必须跑第 8 套「页面冒烟」：模型页回归全过也可能别的页面已经白屏或缩略图不生成。
-- 跨目录引用注意相对深度：`pages/**`、`components/**`、`domain/**` 引用 `数据/` 都是 `../../`，`components/*/**` 与 `render/门店/**` 是 `../../../`，`render/门店/编辑器/**` 是 `../../../../`。
+- 跨目录引用注意相对深度：`pages/**`、`components/**`、`domain/**` 引用 `data/` 都是 `../../`，`components/*/**` 与 `render/store/**` 是 `../../../`，`render/store/editor/**` 是 `../../../../`。
 - 门店相关页面不再按门店分目录：样式与逻辑共用一份，差异全部来自 SQLite。加门店只插数据，不要新建目录。
-- 业务数据不写进 JS：商品清单已从 `产品清单.ts` 迁入 `products` 表，页面用 `loadProducts()` 读；以后新增同类数据照此办理（见「数据归属」）。
-- **数据库放仓库根的 `数据/门店设计.sqlite`**，代码与运行时（`读取数据.js`、`配色方案.js`、`vendor/sql-wasm`）在 `src/data/`。理由：这份 sqlite 是会被每次发布改写的二进制数据，放在 `src/` 会让源码目录出现二进制 diff。它由 `new URL('../../数据/门店设计.sqlite', import.meta.url)` 引用，构建时仍作为哈希资源产出（`dist/assets/门店设计-*.sqlite`）。
-- 改数据位置时**四处必须同步**：`src/data/读取数据.ts` 的 fetch、发布流程的仓库路径（当前 `数据/门店设计.sqlite`）、`vite.config.js` 写回中间件、`src/lib/thumbnails.js` 的缓存键 URL。
+- 业务数据不写进 JS：商品清单已从早期的产品清单文件迁入 `products` 表，页面用 `loadProducts()` 读；以后新增同类数据照此办理（见「数据归属」）。
+- **数据库放仓库根的 `data/store-design.sqlite`**，代码与运行时（`readData.ts`、`colorScheme.ts`、`vendor/sql-wasm`）在 `src/data/`。理由：这份 sqlite 是会被每次发布改写的二进制数据，放在 `src/` 会让源码目录出现二进制 diff。它由 `new URL('../../data/store-design.sqlite', import.meta.url)` 引用，构建时仍作为哈希资源产出（`dist/assets/store-design-*.sqlite`）。
+- 改数据位置时**四处必须同步**：`src/data/readData.ts` 的 fetch、发布流程的仓库路径（当前 `data/store-design.sqlite`）、`vite.config.js` 写回中间件、`src/lib/thumbnails.ts` 的缓存键 URL。
 
 ## React 与 React Three Fiber 开发参考
 

@@ -1,0 +1,44 @@
+// 截图哈希：模型页 overview 整页 PNG，sha256 前 8 位。
+// 用途：组件化/结构迁移后确认画面逐像素未变（回归全绿也不代表没白屏）。
+const PORT = Number(process.env.CDP_PORT ?? 9333);
+const BASE = process.env.BASE_URL ?? 'http://localhost:5199';
+const STORE = process.env.STORE ?? '长沙黄兴广场沃尔玛侧街店';
+const EXPECT = process.env.EXPECT_HASH ?? '50e260c2';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const {createHash} = await import('node:crypto');
+
+const url = `${BASE}/?page=model&store=${encodeURIComponent(STORE)}`;
+const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+for (const t of list) if (t.type === 'page') await fetch(`http://127.0.0.1:${PORT}/json/close/${t.id}`).catch(() => {});
+await sleep(200);
+await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent(url)}`, {method: 'PUT'});
+await sleep(500);
+const page = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()).find(t => t.type === 'page');
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise(r => ws.onopen = r);
+let seq = 0; const pending = new Map();
+ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result ?? m.error); pending.delete(m.id); } };
+const send = (method, params = {}) => { const id = ++seq; ws.send(JSON.stringify({id, method, params})); return new Promise(r => pending.set(id, r)); };
+const evalJs = async (expression) => (await send('Runtime.evaluate', {expression, returnByValue: true})).result?.value;
+await send('Runtime.enable');
+for (let i = 0; i < 80; i++) { if (await evalJs('window.__storeEditor?.getSnapshot?.().ready ?? false')) break; await sleep(250); }
+// 等首帧、品牌 logo 与阴影贴图落定
+await sleep(2500);
+// 抓两次必须完全一致：首帧偶有单像素抗锯齿抖动，只认稳定帧。
+async function capture() {
+  const shot = await send('Page.captureScreenshot', {format: 'png'});
+  const png = Buffer.from(shot.data, 'base64');
+  return {png, hash: createHash('sha256').update(png).digest('hex').slice(0, 8)};
+}
+let {png, hash} = await capture();
+for (let attempt = 0; attempt < 5; attempt++) {
+  await sleep(600);
+  const next = await capture();
+  if (next.hash === hash) break;
+  ({png, hash} = next);
+}
+const {writeFileSync} = await import('node:fs');
+writeFileSync(process.env.SHOT_PATH ?? '/tmp/model-overview.png', png);
+const ok = EXPECT ? hash === EXPECT : true;
+console.log(`${ok ? '✓' : '✗'} 截图哈希 ${hash}${EXPECT ? `（期望 ${EXPECT}）` : ''} — ${png.length} 字节`);
+process.exit(ok ? 0 : 1);

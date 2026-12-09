@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {listStores, readDraft, discardDraft, publishDatabase} from '../data/读取数据';
+import {listStores, readDraft, discardDraft, publishDatabase} from '../data/readData';
 import {StorePreview} from '../components/home/StorePreview';
 import '../styles/home.css';
 import '../lib/dev-guard';

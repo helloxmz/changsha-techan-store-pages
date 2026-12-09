@@ -32,7 +32,7 @@ export default defineConfig({
             if (bytes.subarray(0, 15).toString('utf8') !== 'SQLite format 3') {
               throw new Error('不是合法的 SQLite 文件');
             }
-            await writeFile(resolve('数据/门店设计.sqlite'), bytes);
+            await writeFile(resolve('data/store-design.sqlite'), bytes);
             response.setHeader('content-type', 'application/json');
             response.end(JSON.stringify({ok: true, bytes: bytes.length}));
           } catch (error) {

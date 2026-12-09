@@ -44,12 +44,12 @@ for _ in $(seq 1 40); do
 done
 
 FAILED=0
-for suite in 01-拖动与吸附 02-碰撞与撤销 03-体验层 04-高度与对齐 05-多选 06-安全与分布 07-角度与复用 08-页面冒烟; do
+for suite in 01-drag-and-snap 02-collision-and-undo 03-experience 04-height-and-align 05-multi-select 06-safety-and-distribute 07-angle-and-reuse 08-page-smoke; do
   echo ""
   echo "───── $suite"
-  CDP_PORT=$CDP_PORT BASE_URL=$BASE_URL STORE=$STORE node 测试/回归/abrir.mjs > /dev/null || true
+  CDP_PORT=$CDP_PORT BASE_URL=$BASE_URL STORE=$STORE node tests/regression/open-page.mjs > /dev/null || true
   sleep 1
-  if ! CDP_PORT=$CDP_PORT BASE_URL=$BASE_URL STORE=$STORE node "测试/回归/$suite.mjs"; then
+  if ! CDP_PORT=$CDP_PORT BASE_URL=$BASE_URL STORE=$STORE node "tests/regression/$suite.mjs"; then
     FAILED=1
   fi
 done

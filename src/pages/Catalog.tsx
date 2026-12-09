@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import '../lib/dev-guard';
 import {createRoot} from 'react-dom/client';
-import {loadDesign, saveComponentDraft} from '../data/读取数据';
+import {loadDesign, saveComponentDraft} from '../data/readData';
 import {Card} from '../components/catalog/Card';
 import {ComponentDetail} from '../components/catalog/ComponentDetail';
 import type {ComponentRecord} from '../types';

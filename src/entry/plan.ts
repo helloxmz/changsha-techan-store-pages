@@ -1,6 +1,6 @@
 import {mountPlanPage} from '../pages/PlanPage';
-import {loadDesign, showDataError} from '../data/读取数据';
-import {renderPlan} from '../render/门店/平面绘制';
+import {loadDesign, showDataError} from '../data/readData';
+import {renderPlan} from '../render/store/planDrawing';
 
 mountPlanPage(document.getElementById('app'));
 try {
