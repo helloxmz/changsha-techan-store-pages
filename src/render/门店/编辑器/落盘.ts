@@ -1,5 +1,5 @@
 // 布局落盘：把内存里的 fixtures 序列化回可写库的形状，并写入 SQLite 草稿。
-import {saveFixturesDraft} from '../../../data/读取数据.js';
+import {saveFixturesDraft} from '../../../data/读取数据';
 
 export function createFixtureStore({storeData}) {
   const round = value => Math.round(value * 100) / 100;

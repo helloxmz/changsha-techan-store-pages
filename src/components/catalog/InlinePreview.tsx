@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {previewUrl} from '../../lib/thumbnails.js';
+import {previewUrl} from '../../lib/thumbnails';
 
 export function InlinePreview({store, component}) {
   const frame = useRef(null);

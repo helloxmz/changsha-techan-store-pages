@@ -1,5 +1,5 @@
-import {THREE} from '../../render/浏览器入口.js';
-import {createProductModel} from './商品模型.js';
+import {THREE} from '../../render/浏览器入口';
+import {createProductModel} from './商品模型';
 
 export function createProductScene(product) {
   const scene = new THREE.Scene();

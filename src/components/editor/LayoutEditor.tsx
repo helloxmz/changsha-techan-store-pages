@@ -1,5 +1,5 @@
 import {useRef, useState} from 'react';
-import {writeDatabaseFile} from '../../data/读取数据.js';
+import {writeDatabaseFile} from '../../data/读取数据';
 
 export function LayoutEditor({controls, state}) {
   const [busy, setBusy] = useState(false);

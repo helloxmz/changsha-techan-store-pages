@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {modelUrl, previewUrl, sizeOf} from '../../lib/thumbnails.js';
+import {modelUrl, previewUrl, sizeOf} from '../../lib/thumbnails';
 
 export function ComponentDetail({component, store, usage, busy, onClose, onSave}) {
   const dialog = useRef(null);

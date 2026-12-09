@@ -1,4 +1,6 @@
-export function createFixtureResolver(componentCatalog) {
+import type {ComponentRecord, Fixture, StoreData} from '../../types';
+
+export function createFixtureResolver(componentCatalog: ComponentRecord[]) {
   const componentById = new Map(componentCatalog.map(component => [component.id, component]));
 
   function resolveFixture(item, scale) {

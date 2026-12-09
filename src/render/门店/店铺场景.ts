@@ -1,18 +1,35 @@
-import {finishRoles, finishFields} from '../../data/配色方案.js';
-import {createFixtureResolver} from '../../domain/components/解析组件.js';
-import {createCatalogDrawer} from '../../domain/components/绘制柜体.js';
-import {createMachineDrawer} from '../../domain/components/绘制设备.js';
-import {createWallDrawer} from '../../domain/components/绘制长沙墙面.js';
-import {createCatalogAppearance} from '../../domain/components/模型样式.js';
-import {createLayoutGeometry} from './门店布局计算.js';
-import {createLayoutMath} from './编辑器/布局计算.js';
-import {createFixtureStore} from './编辑器/落盘.js';
-import {createIndicatorLayer} from './编辑器/指示.js';
-import {createStorage} from './结构/小仓库.js';
-import {createShopSign} from './结构/招牌.js';
-import {mountModelCanvas} from '../../../src/components/ModelCanvas.jsx';
+import {finishRoles, finishFields} from '../../data/配色方案';
+import {createFixtureResolver} from '../../domain/components/解析组件';
+import {createCatalogDrawer} from '../../domain/components/绘制柜体';
+import {createMachineDrawer} from '../../domain/components/绘制设备';
+import {createWallDrawer} from '../../domain/components/绘制长沙墙面';
+import {createCatalogAppearance} from '../../domain/components/模型样式';
+import {createLayoutGeometry} from './门店布局计算';
+import {createLayoutMath} from './编辑器/布局计算';
+import {createFixtureStore} from './编辑器/落盘';
+import {createIndicatorLayer} from './编辑器/指示';
+import {createStorage} from './结构/小仓库';
+import {createShopSign} from './结构/招牌';
+import {mountModelCanvas} from '../../../src/components/ModelCanvas';
 
-export function renderStoreModel({controls, THREE, renderer, backend, loadEnhancedRendering, storeData, componentCatalog, finishPresets, modelPreferences}) {
+import type {ComponentRecord, ModelControls, StoreData} from '../../types';
+
+export interface RenderStoreModelOptions {
+  controls: ModelControls;
+  THREE: typeof import('three/webgpu');
+  renderer: any;
+  backend: string;
+  loadEnhancedRendering: (renderer: any) => Promise<any>;
+  storeData: StoreData;
+  componentCatalog: ComponentRecord[];
+  finishPresets: Record<string, unknown>[];
+  modelPreferences: Record<string, unknown>;
+}
+
+export function renderStoreModel({
+  controls, THREE, renderer, backend, loadEnhancedRendering,
+  storeData, componentCatalog, finishPresets, modelPreferences,
+}: RenderStoreModelOptions) {
   const resolveFixture = createFixtureResolver(componentCatalog);
   const componentById = new Map(componentCatalog.map(component => [component.id, component]));
   const {fixture, fixtureOutline, islandTierOutline} = createLayoutGeometry(storeData);
@@ -862,7 +879,7 @@ export function renderStoreModel({controls, THREE, renderer, backend, loadEnhanc
     renderer.render(getPreviewScene() ?? scene, camera);
   }
   controls.actions.captureAnchors = async () => {
-    const {captureSpatialAnchors} = await import('../空间锚点.js');
+    const {captureSpatialAnchors} = await import('../空间锚点');
     if (disposed || !advanceModelFrame || !host.clientWidth || !host.clientHeight) {
       throw new Error('三维画布尚未就绪。');
     }

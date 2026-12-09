@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
-import {InlinePreview} from './InlinePreview.jsx';
-import {getThumbnail, sizeOf} from '../../lib/thumbnails.js';
+import {InlinePreview} from './InlinePreview';
+import {getThumbnail, sizeOf} from '../../lib/thumbnails';
 
 export function Card({component, store, usage, onSelect, isInteractive, onActivate}) {
   const row = useRef(null);

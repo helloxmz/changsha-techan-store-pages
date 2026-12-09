@@ -5,7 +5,9 @@ export const layers = {
   'room-height': '店内总高', upper: '05A、06A 上柜',
 };
 
-export function createModelControls(initial = {}) {
+import type {ModelControls, ModelState} from '../types';
+
+export function createModelControls(initial: Partial<ModelState> = {}): ModelControls {
   const listeners = new Set();
   let state = {
     palette: 'warm-gray', view: 'overview', pan: false, ready: false, enhanced: false, busy: false,

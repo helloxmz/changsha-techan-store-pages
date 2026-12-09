@@ -1,10 +1,10 @@
 import {useEffect, useSyncExternalStore} from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
-import {createModelControls, layers} from '../state/modelControls.js';
-import {FinishPresetEditor} from '../components/editor/FinishPresetEditor.jsx';
-import {SpatialAnchors} from '../components/editor/SpatialAnchors.jsx';
-import {LayoutEditor} from '../components/editor/LayoutEditor.jsx';
+import {createModelControls, layers} from '../state/modelControls';
+import {FinishPresetEditor} from '../components/editor/FinishPresetEditor';
+import {SpatialAnchors} from '../components/editor/SpatialAnchors';
+import {LayoutEditor} from '../components/editor/LayoutEditor';
 import '../styles/model-page.css';
 import '../styles/editor.css';
 

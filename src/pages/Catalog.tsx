@@ -1,9 +1,9 @@
 import {useEffect, useRef, useState} from 'react';
 import '../lib/dev-guard.js';
 import {createRoot} from 'react-dom/client';
-import {loadDesign, saveComponentDraft} from '../data/读取数据.js';
-import {Card} from '../components/catalog/Card.jsx';
-import {ComponentDetail} from '../components/catalog/ComponentDetail.jsx';
+import {loadDesign, saveComponentDraft} from '../data/读取数据';
+import {Card} from '../components/catalog/Card';
+import {ComponentDetail} from '../components/catalog/ComponentDetail';
 
 function Catalog() {
   const [components, setComponents] = useState(null);

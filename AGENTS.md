@@ -7,10 +7,10 @@
 ## 本地开发与部署
 
 - 在项目根目录运行 `./start.sh`。脚本通过 Vite 启动本地开发服务，React 插件提供 Fast Refresh。打开终端显示的地址。手动启动可运行 `npm ci` 再运行 `npm run dev`。
-- **单入口**：整个站点只有一个 `index.html`，加载 `src/App.js`，按查询参数分发：
+- **单入口**：整个站点只有一个 `index.html`，加载 `src/App.ts`，按查询参数分发：
   `?page=home|model|plan|catalog|products`，门店用 `?store=<门店名>`，`edit` / `component-preview` / `store-preview` 等参数原样透传。`渲染/`、`组件库/`、`产品库/`、`门店/` 已并入 `src/`；**数据库单独放在仓库根的 `数据/`**（数据不是源码，见下方说明）。顶层只剩 `src/`、`数据/`、`测试/`、`index.html` 与配置。
 - 新增门店 = **一条 `stores` 记录 + 若干 `fixtures` 记录**，不再需要任何目录或 HTML。已用只插数据的方式实测：新店按自己的层高、轮廓、招牌文字正常出图。
-- HTML 只做入口：`doctype`、`meta`、`title`、`#app`、一行模块脚本。样式放 `src/styles/*.css` 并在对应 JSX/JS 里 `import`，不写内联 `<style>` 或业务 `<script>`；`file://` 提示统一走 `src/lib/dev-guard.js`。
+- HTML 只做入口：`doctype`、`meta`、`title`、`#app`、一行模块脚本。样式放 `src/styles/*.css` 并在对应 JSX/JS 里 `import`，不写内联 `<style>` 或业务 `<script>`；`file://` 提示统一走 `src/lib/dev-guard.ts`。
 - `npm run build` 生成 `dist/`，`npm run preview` 用于本地查看构建结果。GitHub Pages 的来源为 GitHub Actions，由 `.github/workflows/pages.yml` 构建并发布 `dist/`。
 
 ## Three.js 技能
@@ -37,7 +37,7 @@
 ### 3D 建模流程
 
 1. **先确认任务范围。** 区分实际摆位与尺寸调整、组件造型调整、材质与渲染调整。仅优化效果时沿用现有摆位、尺寸和设备净空。尺寸缺少实测时沿用有据可查的示意值并标注待测，保留设计值与实测值的区别。
-2. **以 SQLite 为数据来源。** 门店尺度、点位及组件定义来自 `数据/门店设计.sqlite`。新增或调整组件时沿用稳定的组件 ID 和点位 ID，经 `src/domain/components/解析组件.js` 解析标准规格与点位覆盖。平面图与 3D 使用同一份布局，沿用项目现有坐标换算，检查宽、深、高和朝向，尤其是靠墙柜、入口设备和门扇。
+2. **以 SQLite 为数据来源。** 门店尺度、点位及组件定义来自 `数据/门店设计.sqlite`。新增或调整组件时沿用稳定的组件 ID 和点位 ID，经 `src/domain/components/解析组件.ts` 解析标准规格与点位覆盖。平面图与 3D 使用同一份布局，沿用项目现有坐标换算，检查宽、深、高和朝向，尤其是靠墙柜、入口设备和门扇。
 3. **复用组件绘制。** 能跨门店复用的柜体、设备和主题墙放进 `src/domain/components/` 的对应绘制代码，门店专属结构放 `src/render/门店/结构/`。用清晰的几何轮廓、台面和立面表达主要体积，再补门缝、把手和陈列细节。多数相同小物件优先评估实例化或共享几何体、材质。
 4. **保留可读的视角。** 用斜视看整体，入口和店尾视角检查朝向及遮挡，俯视核对过道和净空。尺寸与机电标签沿用独立显示开关。写实渲染用于比较效果，施工判断以经核实的尺寸和现场条件为准。
 
@@ -77,7 +77,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 ## 布局编辑器（?edit）
 
 - 入口：首页门店卡片「编辑 3D 布局」→ `?page=model&store=<店>&edit`；模型页工具栏「布局编辑」可切换进出。
-- 分工：`src/pages/ModelPage.jsx`（页面）+ `src/state/modelControls.js`（状态）+ `src/components/editor/*`（面板）管交互；`src/render/门店/店铺场景.js` 管门店几何、命中、拖动状态机与撤销；可复用的计算与指示在 `src/render/门店/编辑器/`。新交互经 `controls.actions.*` 暴露，不要在 React 里直接改场景对象。
+- 分工：`src/pages/ModelPage.tsx`（页面）+ `src/state/modelControls.ts`（状态）+ `src/components/editor/*`（面板）管交互；`src/render/门店/店铺场景.ts` 管门店几何、命中、拖动状态机与撤销；可复用的计算与指示在 `src/render/门店/编辑器/`。新交互经 `controls.actions.*` 暴露，不要在 React 里直接改场景对象。
 - `src/render/门店/编辑器/` 三个工厂，新增门店可直接复用（都靠注入依赖，不碰门店几何）：
   - `布局计算.js` — `createLayoutMath({storeData, isPlaced})`：单位换算、吸附步长、包围盒、碰撞、贴合、净距、摘要
   - `指示.js` — `createIndicatorLayer({THREE, scene, camera, surface, renderer, storeData, previewComponent, X, Z, math, isPlaced, getSelected})`：参考线、网格、落点轮廓、整组包围框、净距标签
@@ -99,7 +99,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 整组拖动时另画整组包围框（4 条贴地细条）；单件中心点标记会被柜体自身遮住，所以落点用轮廓而不是点。
 - 复用：编辑器可导出/导入布局 JSON（`{store, version, fixtures:[{componentId,left,front,rot}]}`），导入按组件 ID 重建，原位置被占用时落到附近空位——这是跨门店复用同一套摆位的机制。
 - 多门店：门店名一律取 `state.storeName`（来自 URL 路径），页面标题随之更新。门店专属外观已进数据：`layout.shopTitle`（text / glyphWidth / gap / color）与 `layout.storage`（wallHeight / curtainHeight），缺省时回退到原值。
-- 招牌与小仓库已各自成组件：`src/render/门店/结构/招牌.js`（门头墙垛 + 招牌板 + 文字画布 + 品牌 logo 落点）与 `src/render/门店/结构/小仓库.js`（地坪 + 三面墙 + 顶杆 + 布帘）。尺寸、标高、配色全部取自 `layout.sign` 与 `layout.storage`，缺省回退到原值；实测改宽高后招牌与布帘按比例变化。
+- 招牌与小仓库已各自成组件：`src/render/门店/结构/招牌.ts`（门头墙垛 + 招牌板 + 文字画布 + 品牌 logo 落点）与 `src/render/门店/结构/小仓库.ts`（地坪 + 三面墙 + 顶杆 + 布帘）。尺寸、标高、配色全部取自 `layout.sign` 与 `layout.storage`，缺省回退到原值；实测改宽高后招牌与布帘按比例变化。
 - 组件之间只通过参数交换：招牌把 `signArt / signTexture / signPixelsPerMeter / titleStart` 交给场景画品牌 logo，小仓库把 `storageFront / storageWallHeight` 交给左墙分段。新增结构照此办理，不要把场景闭包直接带进模块。
 - 新增门店若要不同结构，先把它参数化进 `layout`，不要复制渲染器——每个门店目录带一份 2422 行副本正是这次重构要消除的问题。
 - 保存：写入 SQLite 草稿的 `fixtures`，并重建该门店的 `component_usage`；发布仍在首页完成。
@@ -116,7 +116,7 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 | 门店专属外观：招牌文字与尺寸、小仓库墙高、配色 | 已在 `stores.layout` 的 `shopTitle` / `sign` / `storage` 字段 |
 | 组件语义：底标高、是否参与碰撞、是否墙面饰面 | 已在 `components` 表的 `base_elevation` / `collision` / `wall_finish` 列 |
 | 门店几何基准：墙线、坐标原点 | 由 `layout.footprint` 推导，不存也不写死 |
-| 商品清单（原 `产品清单.js`） | 已迁到 `products` 表；页面经 `loadProducts()` 读取 |
+| 商品清单（原 `产品清单.ts`） | 已迁到 `products` 表；页面经 `loadProducts()` 读取 |
 
 组件语义也进了库：`components` 表的 `base_elevation`、`collision`、`wall_finish` 三列。`解析组件.js` 把它们挂到 fixture 上，碰撞与高度判断读字段，**不再按 `kind` 字符串在代码里枚举**。新增组件类型只加数据，不用改判断逻辑。
 
@@ -127,23 +127,35 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 门店几何不再有写死的兜底：`WALL`（墙线）与 `ORIGIN`（坐标原点）由 `layout.footprint` 推导——墙线取轮廓包围盒，原点取包围盒中心。换门店自动适配，不存在"用了别家店坐标"的风险。
 
-改表结构时同步更新：`src/data/读取数据.js` 的读写函数、发布流程（发布整份 sqlite，无需额外配置）、以及第 8 套冒烟回归。
+改表结构时同步更新：`src/data/读取数据.ts` 的读写函数、发布流程（发布整份 sqlite，无需额外配置）、以及第 8 套冒烟回归。
+
+## 语言与类型（TypeScript）
+
+**src/ 全部为 TypeScript**：含 JSX 用 `.tsx`，其余用 `.ts`，不再有 `.js/.jsx`。类型定义集中在 `src/types.ts`（`StoreData` / `StoreLayout` / `Fixture` / `ComponentRecord` / `ModelState` / `ModelControls` 等，都对应真实表结构与真实返回值）。
+
+- 新增文件一律 `.ts` / `.tsx`；`index.html` 入口指向 `src/App.ts`。
+- 相对导入**不带扩展名**（`from '../data/读取数据'`），由 bundler 解析；不要写 `.js` 后缀。
+- 类型检查：`npm run typecheck`（`tsc --noEmit`）。`npm run build` 走 Vite，不做类型检查，所以**构建通过不代表类型正确**。
+- 现状（诚实记录）：迁移已完成结构层，`npm run typecheck` 仍有约 220 个错误，集中在 `src/render/门店/店铺场景.ts`（三.js 绘制代码里大量回调参数推断为 `unknown`）、`ModelPage.tsx`、`平面绘制.ts`。收紧顺序：先 `src/data` 与 `src/domain`（数据层，错误少），再 `state`/`pages`（边界清晰），最后三.js 场景（用显式类型或窄 `as` 收敛，不要整文件 `@ts-nocheck`）。
+- **不接受**用整文件 `// @ts-nocheck` 或全量 `as any` 制造"零错误"假象；宁可保留错误并逐步收敛。
 
 ## 工程规范（对齐参考项目）
 
-规范基线取自「React 与 React Three Fiber 开发参考」里两个真实项目：
+**强制性要求：项目规范、开发规范、目录规范、代码规范，都必须对照「React 与 React Three Fiber 开发参考」章节列出的三个项目来制定与更新。** 新增任何规范条目、调整目录结构、引入工具链之前，先读该章节并按对应项目核实做法，写明「采纳 / 不采纳及理由」，不要凭印象定规则。
+
+规范基线取自这三个项目：
 
 | 项目 | 采纳情况 |
 | --- | --- |
 | [Home_View](https://github.com/lohith9/Home_View) | **采纳**其 `eslint.config.js` 结构：flat config + `@eslint/js` recommended + `eslint-plugin-react-hooks` + `eslint-plugin-react-refresh`；`no-unused-vars` 放行大写开头标识符 |
-| [interior-designer](https://github.com/AakashSanganiNeu/interior-designer) | **采纳**其 `.prettierrc`（singleQuote、printWidth 110、trailingComma all）；**不采纳** TypeScript——本项目是 3 万行既有 JS，迁移成本远高于收益，且历史 bug 集中在坐标换算与渲染时序，类型系统抓不到 |
+| [interior-designer](https://github.com/AakashSanganiNeu/interior-designer) | **采纳**其 `.prettierrc`（singleQuote、printWidth 110、trailingComma all）与 **TypeScript**；迁移已完成结构层，`tsc --noEmit` 待收敛（见「语言与类型」） |
 | [pmndrs/react-three-examples](https://github.com/pmndrs/react-three-examples) | 作为 R3F/WebGPU 用法参考，不采纳其示例级目录结构 |
 
 命令：`npm run lint`、`npm run format`、`npm run check`（lint + build）。
 
 - **提交前跑 `npm run lint`**：ESLint 引入当天就抓到两个真 bug——`ComponentDetail.jsx` 缺 `useRef`/`previewUrl` 导入、`InlinePreview.jsx` 缺 `useState`/`previewUrl` 导入，两者都会在用户点开组件详情或交互预览时崩溃，而当时 112 项回归全绿（没有用例点进去）。第 8 套已补这条覆盖。
 - Prettier 只对新代码或改动到的文件执行（`npm run format`），**不做全量重排**：46 个存量文件一次性重排会淹没真实改动，且 CSS 重排需重新验证视觉。等文件有实质修改时顺带格式化。
-- 规则豁免仅限：`src/pages/**`、`src/entry/**`、`src/App.js`、`src/components/ModelCanvas.jsx` 关闭 `react-refresh/only-export-components`（它们自己调 `createRoot` 或导出挂载函数，不是纯组件模块）。
+- 规则豁免仅限：`src/pages/**`、`src/entry/**`、`src/App.js`、`src/components/ModelCanvas.tsx` 关闭 `react-refresh/only-export-components`（它们自己调 `createRoot` 或导出挂载函数，不是纯组件模块）。
 
 ## src 目录约定
 
@@ -169,14 +181,14 @@ src/
 ```
 
 - 新增页面放 `pages/`，新增面板或画布组件放 `components/`（编辑器相关进 `components/editor/`），状态容器放 `state/`，样式放 `styles/`。不要在 `src/` 根目录再加业务文件。
-- 扩展名按内容定：**含 JSX 的用 `.jsx`，纯粹的逻辑/数据/Three.js 模块用 `.js`**。`src/App.js` 只是动态 import 分发、不含 JSX，所以是 `.js`；页面与组件都是 `.jsx`。新增文件先看有没有 JSX 再决定扩展名。
+- 扩展名按内容定：**含 JSX 的用 `.tsx`，其余用 `.ts`**。`src/App.ts` 只做动态 import 分发、不含 JSX，所以是 `.ts`；页面与组件都是 `.tsx`。
 - 单文件职责：页面只做布局与状态绑定；交互逻辑放组件；状态与动作放 `state/`。`ModelPage.jsx` 曾把状态容器、三个面板和页面写在同一个 500 行文件里，`Catalog.jsx` 曾同时装着缩略图引擎和三个组件，均已按此拆分。
 - 改目录或改样式后必须跑第 8 套「页面冒烟」：模型页回归全过也可能别的页面已经白屏或缩略图不生成。
 - 跨目录引用注意相对深度：`pages/**`、`components/**`、`domain/**` 引用 `数据/` 都是 `../../`，`components/*/**` 与 `render/门店/**` 是 `../../../`，`render/门店/编辑器/**` 是 `../../../../`。
 - 门店相关页面不再按门店分目录：样式与逻辑共用一份，差异全部来自 SQLite。加门店只插数据，不要新建目录。
-- 业务数据不写进 JS：商品清单已从 `产品清单.js` 迁入 `products` 表，页面用 `loadProducts()` 读；以后新增同类数据照此办理（见「数据归属」）。
+- 业务数据不写进 JS：商品清单已从 `产品清单.ts` 迁入 `products` 表，页面用 `loadProducts()` 读；以后新增同类数据照此办理（见「数据归属」）。
 - **数据库放仓库根的 `数据/门店设计.sqlite`**，代码与运行时（`读取数据.js`、`配色方案.js`、`vendor/sql-wasm`）在 `src/data/`。理由：这份 sqlite 是会被每次发布改写的二进制数据，放在 `src/` 会让源码目录出现二进制 diff。它由 `new URL('../../数据/门店设计.sqlite', import.meta.url)` 引用，构建时仍作为哈希资源产出（`dist/assets/门店设计-*.sqlite`）。
-- 改数据位置时**四处必须同步**：`src/data/读取数据.js` 的 fetch、发布流程的仓库路径（当前 `数据/门店设计.sqlite`）、`vite.config.js` 写回中间件、`src/lib/thumbnails.js` 的缓存键 URL。
+- 改数据位置时**四处必须同步**：`src/data/读取数据.ts` 的 fetch、发布流程的仓库路径（当前 `数据/门店设计.sqlite`）、`vite.config.js` 写回中间件、`src/lib/thumbnails.js` 的缓存键 URL。
 
 ## React 与 React Three Fiber 开发参考
 
@@ -188,8 +200,8 @@ src/
 | [Home_View](https://github.com/lohith9/Home_View) | 平面图和 3D 共用一份设计数据，界面状态与门店设计数据分开。SQLite 是门店数据来源。 |
 | [pmndrs/react-three-examples](https://github.com/pmndrs/react-three-examples) | R3F 场景组件、WebGPU 与 TSL 后期处理、按需渲染和 Pages 子路径部署。核对示例 API 与本项目安装版本。 |
 
-- 页面和表单由 React 管理。`src/pages/ModelPage.jsx` 与 `src/state/modelControls.js` 通过状态和动作接口管理视角、配色、图层、写实增强、布局编辑（选中与多选、对齐、撤销、数值定位）及工具栏提示。场景需要更新店内总高等标签时，走同一状态接口，避免用 DOM 查询或直接修改 React 管理的节点。
-- `src/components/ModelCanvas.jsx` 负责 R3F 画布和按需绘制。Three.js 模块负责几何、材质、相机拖动、缩放与拾取。相机拖动和逐帧数据留在渲染层。保留 WebGPU 优先和 DPR 上限 2。
+- 页面和表单由 React 管理。`src/pages/ModelPage.tsx` 与 `src/state/modelControls.ts` 通过状态和动作接口管理视角、配色、图层、写实增强、布局编辑（选中与多选、对齐、撤销、数值定位）及工具栏提示。场景需要更新店内总高等标签时，走同一状态接口，避免用 DOM 查询或直接修改 React 管理的节点。
+- `src/components/ModelCanvas.tsx` 负责 R3F 画布和按需绘制。Three.js 模块负责几何、材质、相机拖动、缩放与拾取。相机拖动和逐帧数据留在渲染层。保留 WebGPU 优先和 DPR 上限 2。
 - 首页使用惰性加载的 iframe，门店卡片进入视口后自动显示交互式 3D。组件缩略图按数据库资源版本、门店、组件 ID 和样式在当前页面会话内缓存。筛选后重新显示同一组件时复用缓存，样式变化使用对应的新预览。
 - 保留 SQLite 读取、草稿保存与发布流程（含 `fixtures` 与 `component_usage` 的草稿写入）。涉及共享场景、布局或预览时，验收首页自动预览、完整模型、平面图、产品库、组件详情和缩略图。分别记录构建和浏览器实测结果。
 

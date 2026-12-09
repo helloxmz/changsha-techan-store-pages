@@ -1,12 +1,12 @@
 import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import '../lib/dev-guard.js';
 import {createRoot} from 'react-dom/client';
-import {loadProducts, showDataError} from '../data/读取数据.js';
-import {modelIds} from '../domain/products/商品模型选项.js';
+import {loadProducts, showDataError} from '../data/读取数据';
+import {modelIds} from '../domain/products/商品模型选项';
 import '../styles/catalog.css';
 import '../styles/products.css';
 
-const ProductPreview = lazy(() => import('../components/products/ModelPreview.jsx'));
+const ProductPreview = lazy(() => import('../components/products/ModelPreview'));
 
 function PreviewDialog({product, onClose}) {
   const dialog = useRef(null);

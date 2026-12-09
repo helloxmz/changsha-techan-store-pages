@@ -1,4 +1,4 @@
-import {validateFinishPreset} from './配色方案.js';
+import {validateFinishPreset} from './配色方案';
 
 const sqlite = loadScript(new URL('./vendor/sql-wasm.js', import.meta.url))
   .then(() => globalThis.initSqlJs({
@@ -57,7 +57,9 @@ const parseComponent = ([data, baseElevation, collision, wallFinish]) => ({
   wallFinish: Number(wallFinish) !== 0,
 });
 
-export async function loadDesign(storeName) {
+import type {ComponentRecord, DesignData, FinishPreset, Product, StoreLayout} from '../types';
+
+export async function loadDesign(storeName: string): Promise<DesignData> {
   const database = await openDatabase();
   try {
     const previewStore = rows(database, 'SELECT name FROM stores ORDER BY name LIMIT 1')[0]?.[0];

@@ -19,5 +19,5 @@ export async function createRenderer() {
 }
 
 export function loadEnhancedRendering({webgpu = false} = {}) {
-  return webgpu ? import('./WebGPU画质增强.js') : import('./画质增强.js');
+  return webgpu ? import('./WebGPU画质增强') : import('./画质增强');
 }

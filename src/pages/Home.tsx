@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {listStores, readDraft, discardDraft, publishDatabase} from '../data/读取数据.js';
-import {StorePreview} from '../components/home/StorePreview.jsx';
+import {listStores, readDraft, discardDraft, publishDatabase} from '../data/读取数据';
+import {StorePreview} from '../components/home/StorePreview';
 import '../styles/home.css';
 import '../lib/dev-guard.js';
 

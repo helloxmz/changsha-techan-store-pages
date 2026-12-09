@@ -1,5 +1,5 @@
-import {createFixtureResolver} from '../../domain/components/解析组件.js';
-import {createLayoutGeometry} from './门店布局计算.js';
+import {createFixtureResolver} from '../../domain/components/解析组件';
+import {createLayoutGeometry} from './门店布局计算';
 
 export function renderPlan(storeData, componentCatalog) {
   const resolveFixture = createFixtureResolver(componentCatalog);
