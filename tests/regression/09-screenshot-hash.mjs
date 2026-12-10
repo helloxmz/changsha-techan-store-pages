@@ -3,13 +3,17 @@
 //
 // 这个哈希包含页面外壳（头部、工具条、视口高度），所以**改版式就会变**。
 // 基线变更记录：
-//   50e260c2 → 6abc5a7a —— 统一设计系统改版：头部改成"面包屑 + 标题 + 说明"两行、
-//   主区改用 .page--stage 让视口吃掉整屏高度，画布因此比原来高。渲染本身没动：
-//   同期第 10 套（component-preview，无外壳的纯画布）仍是 6e164d42，逐像素未变。
+//   50e260c2 → 6abc5a7a —— 统一设计系统：头部改成"面包屑 + 标题 + 说明"两行，
+//   主区改用 .page--stage 让视口吃掉整屏高度，画布因此比原来高。
+//   6abc5a7a → cb5fe047 —— 界面配色改成中性黑白灰（绿色只留给店铺配色），
+//   页面底色与文字色变化，模型本身没动。
+// 注意：这两次都改了画布尺寸/页面底色，所以第 10 套（纯画布预览）也会跟着变；
+// "3D 代码没改"要用 git diff 证明（storeScene / island / domain 均无改动），
+// 不能只靠第 10 套哈希不变来证明。
 const PORT = Number(process.env.CDP_PORT ?? 9333);
 const BASE = process.env.BASE_URL ?? 'http://localhost:5199';
 const STORE = process.env.STORE ?? '长沙黄兴广场沃尔玛侧街店';
-const EXPECT = process.env.EXPECT_HASH ?? '6abc5a7a';
+const EXPECT = process.env.EXPECT_HASH ?? 'cb5fe047';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const {createHash} = await import('node:crypto');
 

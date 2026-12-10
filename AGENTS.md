@@ -147,7 +147,9 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 | `src/styles/{home,catalog,products,model-page,plan,editor}.css` | 只放各页版式（网格、画布、图纸、编辑面板），**不再写 body/main/h1/button 这类全局规则** |
 
 - 加载顺序：`src/App.ts` 第一行 `import './styles/base.css'`，页面样式随后按需加载，保证 token 先就位。
-- 风格方向：**纸感编辑风**。暖纸底 `--paper`、墨绿 `--brand`、陶土红 `--clay` 点缀；标题用 `--font-serif`（Songti SC / Source Han Serif，本地字体、零下载），正文 `--font-sans`。不要为此引入网络字体。
+- **界面只用中性黑白灰**：`--ink` 近黑、`--ink-2/3` 灰、`--paper`/`--surface` 白与极浅灰、`--brand` 就是黑色（主按钮与选中态）。**绿色不属于界面**——它是「店铺配色」（`finish_presets` / 3D 场景的材质色），跑到标题、按钮或选中态上会让人以为整站被店铺主题染色。`--clay` 只用于危险/错误提示这类语义色。
+- 风格方向：克制的编辑风。标题用 `--font-serif`（Songti SC / Source Han Serif，本地字体、零下载）与正文 `--font-sans` 形成对比，靠字阶与留白建立层次，不靠颜色。不要为此引入网络字体。
+- 平面图 SVG 里的文字（标注、图例说明）也用近黑/中性灰；图纸自身的柜体填充、线框可以保留各自的颜色——那是图纸内容，不是界面文字。
 - 版心：内容页 `.page`（`--measure: 74rem`）、工具页 `.page page--wide`、3D 舞台 `.page page--wide page--stage`（`min-height:100svh` + flex，让视口吃掉整屏高度）。
 - 头部只有两种形态：内容页 `.page-header`（品牌字 + h1 + `.lede` + `.crumbs`）、工具页 `.page-header.page-header--compact`（`.crumbs` 独占一行，h1 与 `.lede` 同排）。返回/切换入口一律用 `.crumbs`，不要再各写 `.home-link`。
 - 按钮：基础样式就是全局 `button`（所以命令式与 React 生成的按钮自动一致）；选中/按下用 `button[aria-pressed="true"]` 或 `.btn--primary`（实心墨绿）；危险操作用 `.btn--danger`。**不要给单个页面另起一套按钮配色。**

@@ -53,7 +53,7 @@ function ProductList({products}: {products: Product[]}) {
         <a href="?page=catalog">门店组件库</a>
       </nav>
       <h1>产品组件库</h1>
-      <p className="lede">点击卡片查看详情：有 3D 模型的商品可以在详情里拖动旋转。列表不加载 3D。</p>
+      <p className="lede">点击卡片看详情：有 3D 模型的商品可拖动旋转。列表不加载 3D。</p>
     </header>
 
     <section aria-label="产品组件">

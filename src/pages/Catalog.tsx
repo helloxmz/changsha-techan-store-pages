@@ -57,7 +57,7 @@ function Catalog() {
           <a href="?page=home"><span aria-hidden="true">←</span> 返回门店首页</a>
         </nav>
         <h1>门店组件库</h1>
-        <p className="lede">点击卡片查看详情：详情弹窗里可以拖动旋转 3D、调整配色。列表不加载 3D 模型。</p>
+        <p className="lede">点击卡片看详情：弹窗里可拖动旋转 3D、调整配色。列表不加载 3D。</p>
       </header>
       <div className="filters">
         <label>搜索组件<input id="search" type="search" placeholder="名称、组件 ID 或门店"

@@ -119,7 +119,7 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
     if (id==='storage' || id.startsWith('03-') || id==='sealer') {
       caption(markers,x+w/2,y+d/2,id==='storage' ? '小仓库' : name.replace(/^03 /,''),{'font-size':20});
     } else if (!id.includes('-')) {
-      svg(markers,'circle',{cx:x+w/2,cy:y+d/2,r:22,fill:'#183e34',stroke:'#fff','stroke-width':3});
+      svg(markers,'circle',{cx:x+w/2,cy:y+d/2,r:22,fill:'#1a1a1a',stroke:'#fff','stroke-width':3});
       caption(markers,x+w/2,y+d/2+6,id,{fill:'#fff','font-size':16});
     }
     if (['04-tray','05A','06A','sealer'].includes(id) || id.startsWith('11-table')) continue;
@@ -175,11 +175,11 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
   }
 
   const schedule = element('info-panel');
-  caption(schedule,1310,-500,'柜体与点位',{fill:'#183e34','font-size':38,'text-anchor':'start','font-weight':700});
+  caption(schedule,1310,-500,'柜体与点位',{fill:'#1a1a1a','font-size':38,'text-anchor':'start','font-weight':700});
   storeData.fixtures.forEach((item,index)=>{
     const y = -420+index*105;
-    caption(schedule,1310,y,item.name,{'text-anchor':'start',fill:'#183e34','font-weight':700});
-    caption(schedule,1310,y+36,itemLabel(item),{'text-anchor':'start',fill:'#76513d','font-size':20});
+    caption(schedule,1310,y,item.name,{'text-anchor':'start',fill:'#1a1a1a','font-weight':700});
+    caption(schedule,1310,y+36,itemLabel(item),{'text-anchor':'start',fill:'#5a5a5a','font-size':20});
     line(schedule,`M1310 ${y+58}H2008`,{stroke:'#cdd8cc','stroke-width':2});
   });
 

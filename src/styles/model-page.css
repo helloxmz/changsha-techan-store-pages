@@ -111,7 +111,7 @@
   margin: 0;
   padding: var(--sp-5);
   background: var(--surface-muted);
-  color: #7c3b2c;
+  color: var(--clay);
   font-size: var(--fs-sm);
   line-height: 1.7;
   text-align: center;

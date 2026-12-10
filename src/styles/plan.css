@@ -73,7 +73,7 @@ aside ul { padding-inline-start: 1.2rem; margin-block: var(--sp-2); }
   cursor: help;
 }
 #hotspots :is(rect, polygon):hover,
-#hotspots :is(rect, polygon):focus { stroke: #357264; fill: #35726422; }
+#hotspots :is(rect, polygon):focus { stroke: #1a1a1a; fill: rgba(26,26,26,.12); }
 
 /* 构件浮动提示 */
 #component-tip {
@@ -86,7 +86,7 @@ aside ul { padding-inline-start: 1.2rem; margin-block: var(--sp-2); }
 }
 #component-tip strong,
 #component-tip span { display: block; }
-#component-tip .size { font-size: 1rem; font-weight: 700; color: #ffe6aa; }
+#component-tip .size { font-size: 1rem; font-weight: 700; color: #fff; }
 
 /* 平面图标注字号是 16–21 个 SVG 单位，SVG 宽 2068。压到手机宽度（约 374px）后
    标注只有 3.6px，等于不可读。手机上改为保持桌面尺度横向滑动：

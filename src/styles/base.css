@@ -13,22 +13,24 @@
 :root {
   color-scheme: light;
 
-  /* —— 色板 —— */
-  --paper: #f7f5ec;          /* 页面底色：暖纸 */
-  --paper-deep: #eeece0;     /* 分区底色 */
-  --surface: #fffdf6;        /* 卡片面 */
-  --surface-muted: #f3f4eb;  /* 弱面：预览块、禁用态 */
-  --ink: #1d332a;            /* 主文字 */
-  --ink-2: #4f6157;          /* 次要文字 */
-  --ink-3: #7b8b80;          /* 三级文字 / 占位 */
-  --line: #c3ccbe;           /* 常规描边 */
-  --line-strong: #8b9c8d;    /* 强调描边 */
-  --brand: #254b3c;          /* 墨绿：主按钮、选中 */
-  --brand-soft: #e3ebdd;     /* 墨绿浅底：hover */
-  --brand-ink: #f4f7ee;      /* 墨绿上的文字 */
-  --clay: #a45144;           /* 陶土红：强调、警示性操作 */
-  --clay-soft: #f6e7e2;
-  --focus: #2f6a54;          /* 焦点环 */
+  /* —— 色板：中性黑白灰 ——
+     界面文字只用黑白灰。绿色属于"店铺配色"（3D 场景的 finish_presets），
+     不能跑到 UI 上，否则页面看着像被店铺主题染色了。 */
+  --paper: #f6f6f4;          /* 页面底色：极浅中性灰 */
+  --paper-deep: #eeeeeb;     /* 分区底色 */
+  --surface: #ffffff;        /* 卡片面 */
+  --surface-muted: #f2f2ef;  /* 弱面：预览块、禁用态 */
+  --ink: #1a1a1a;            /* 主文字：近黑 */
+  --ink-2: #5a5a5a;          /* 次要文字 */
+  --ink-3: #8a8a8a;          /* 三级文字 / 占位 */
+  --line: #dedede;           /* 常规描边 */
+  --line-strong: #bdbdbd;    /* 强调描边 */
+  --brand: #1a1a1a;          /* 主按钮/选中：黑，不引入色相 */
+  --brand-soft: #efefec;     /* hover 底 */
+  --brand-ink: #ffffff;      /* 深底上的文字 */
+  --clay: #a4262c;           /* 仅用于危险/错误提示（语义色，不是装饰） */
+  --clay-soft: #fbeeec;
+  --focus: #1a1a1a;          /* 焦点环 */
 
   /* —— 字号 —— */
   --fs-display: clamp(2rem, 5vw, 3.25rem);
@@ -223,7 +225,7 @@ button[aria-pressed="true"],
   color: var(--brand-ink);
 }
 button[aria-pressed="true"]:hover,
-.btn--primary:hover { background: #1d3d31; border-color: #1d3d31; color: var(--brand-ink); }
+.btn--primary:hover { background: #000; border-color: #000; color: var(--brand-ink); }
 
 .btn--ghost { background: transparent; }
 .btn--danger { border-color: var(--clay); color: var(--clay); }
@@ -288,8 +290,8 @@ legend { padding: 0; font-size: var(--fs-sm); color: var(--ink-2); font-weight: 
 .toast,
 #tip,
 #component-tip {
-  background: var(--ink);
-  color: #f7f8f2;
+  background: #1a1a1a;
+  color: #fff;
   border-radius: var(--r-sm);
   box-shadow: var(--shadow-2);
 }

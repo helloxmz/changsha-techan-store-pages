@@ -39,7 +39,7 @@
 .catalog-list button{min-height:26px;padding:1px 9px;font:inherit;font-size:11px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer}
 .catalog-list button:hover{background:var(--brand-soft)}
 .editor-size{font:11px/1.4 var(--font-mono);color:var(--ink-3);font-variant-numeric:tabular-nums}
-.fixture-list button[aria-pressed=true] .editor-size{color:#d9e6dc}
+.fixture-list button[aria-pressed=true] .editor-size{color:#e8e8e6}
 .editor-fields{display:grid;grid-template-columns:1fr 1fr;gap:7px 9px}
 .editor-fields label{display:grid;gap:3px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
 .editor-fields label:nth-child(3){grid-column:1 / -1}

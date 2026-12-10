@@ -167,7 +167,7 @@ button.card--preview .card-caption { padding-block: var(--sp-2) var(--sp-3); }
   padding: .1rem .45rem;
   border-radius: var(--r-sm);
   background: color-mix(in oklab, var(--ink) 82%, transparent);
-  color: #f7f8f2;
+  color: #fff;
   font-size: var(--fs-xs);
   line-height: 1.6;
   pointer-events: none;
@@ -217,7 +217,7 @@ input[type="color"] { inline-size: 3rem; padding: var(--sp-1); }
   border-color: var(--brand);
   color: var(--brand-ink);
 }
-#publish:hover { background: #1d3d31; }
+#publish:hover { background: #000; }
 #usage { margin-block: var(--sp-2); padding-inline-start: 1.2rem; color: var(--ink-2); }
 #save-status { min-block-size: 1.6em; margin-block-start: var(--sp-1); color: var(--ink-2); font-size: var(--fs-sm); }
 @media (max-width: 650px) { .detail-grid { grid-template-columns: 1fr; } }

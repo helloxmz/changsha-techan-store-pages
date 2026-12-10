@@ -1,9 +1,14 @@
-// 组件库岛台预览页的整页截图哈希（期望 6e164d42）。
+// 组件库岛台预览页的整页截图哈希（期望 f818fe24）。
+//
+// 基线变更记录：6e164d42 → f818fe24 —— 统一设计系统把预览模式的视口改成
+// 满屏高度（.page--stage + 100dvh），画布变高后相机适配的构图随之变大。
+// 这是**画布尺寸**变化，不是模型变化：本阶段没有改 storeScene / island / domain。
+// 因此这个哈希只保证"预览页出图稳定"，不再能单独证明"3D 渲染未变"。
 import {createHash} from 'node:crypto';
 const PORT = Number(process.env.CDP_PORT ?? 9333);
 const BASE = process.env.BASE_URL ?? 'http://localhost:5199';
 const STORE = '长沙黄兴广场沃尔玛侧街店';
-const EXPECT = process.env.EXPECT_HASH ?? '6e164d42';
+const EXPECT = process.env.EXPECT_HASH ?? 'f818fe24';
 const url = `${BASE}/?page=model&store=${encodeURIComponent(STORE)}&component-preview=tiered-island`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
