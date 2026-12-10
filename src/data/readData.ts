@@ -14,20 +14,47 @@ function loadSqlJs() {
 
 let loadedBytes;
 
-// 只读快照：与 sql.js 并行请求，谁先到都能用。
+// 只读快照：拆成「全局索引 + 每店一份」，打开某家店只下载那一家。
 // 快照是 SQLite 的派生产物（见 scripts/build-data-snapshot.mjs），
-// 没有本地草稿时用它出首屏，省掉 688KB 的 wasm 下载。
-const snapshotUrl = new URL('../../data/store-design.snapshot.json', import.meta.url);
-let snapshotPromise;
+// 没有本地草稿时用它出首屏，省掉 688KB 的 wasm，也不用整库。
+const snapshotIndexUrl = new URL('../../data/snapshot/index.json', import.meta.url);
+// 每店分片的文件名由构建脚本生成，运行时才知道 → 用 glob 拿到它们打包后的 URL。
+const storeFileUrls = import.meta.glob('../../data/snapshot/store-*.json', {
+  query: '?url', import: 'default', eager: true,
+}) as Record<string, string>;
+let indexPath;
+let indexPromise;
 
-function loadSnapshot() {
-  snapshotPromise ??= fetch(snapshotUrl)
+function loadIndex() {
+  indexPromise ??= fetch(snapshotIndexUrl)
     .then(response => (response.ok ? response.json() : null))
+    .then(index => {
+      indexPath = index;
+      return index;
+    })
     .catch(error => {
       console.warn('只读快照不可用，回退到 SQLite。', error);
       return null;
     });
-  return snapshotPromise;
+  return indexPromise;
+}
+
+const storePromises = new Map();
+
+function loadStoreSnapshot(storeName) {
+  if (!storeName) return Promise.resolve(null);
+  if (!storePromises.has(storeName)) {
+    const promise = loadIndex().then(index => {
+      const entry = index?.stores?.find(store => store.name === storeName);
+      const url = entry && storeFileUrls['../../data/snapshot/' + entry.file];
+      if (!url) return null;
+      return fetch(url)
+        .then(response => (response.ok ? response.json() : null))
+        .catch(() => null);
+    });
+    storePromises.set(storeName, promise);
+  }
+  return storePromises.get(storeName);
 }
 
 async function openDatabase() {
@@ -53,8 +80,8 @@ export function showDataError(error) {
 }
 
 export async function listStores() {
-  const snapshot = await loadSnapshot();
-  if (snapshot) return snapshot.stores.map(store => store.name);
+  const index = await loadIndex();
+  if (index) return index.stores.map(store => store.name);
   const database = await openDatabase();
   try {
     return rows(database, 'SELECT name FROM stores ORDER BY name').map(([name]) => name);
@@ -65,8 +92,8 @@ export async function listStores() {
 
 // 商品清单存在 products 表里，不再写在 JS 里。
 export async function loadProducts() {
-  const snapshot = await loadSnapshot();
-  if (snapshot) return snapshot.products;
+  const index = await loadIndex();
+  if (index) return index.products;
   const database = await openDatabase();
   return rows(database,
     'SELECT id, name, category, form FROM products ORDER BY position, rowid')
@@ -86,33 +113,70 @@ const parseComponent = ([data, baseElevation, collision, wallFinish]) => ({
 
 import type {ComponentRecord, DesignData, FinishPreset, Product, StoreLayout} from '../types';
 
-/** 用只读快照拼出与 loadDesign 相同的结果；快照缺字段时返回 null。 */
-function designFromSnapshot(snapshot, storeName?: string): DesignData | null {
-  if (!Array.isArray(snapshot?.stores) || !Array.isArray(snapshot?.components)) return null;
-  const storeData = storeName
-    ? (() => {
-      const store = snapshot.stores.find(item => item.name === storeName);
-      if (!store) return undefined;
-      return {...store.layout, fixtures: snapshot.fixtures?.[storeName] ?? []};
-    })()
-    : undefined;
+/** 按构件重算用量：形状与数据库里的 component_usage 一致（componentId → store → 构件名）。 */
+function usageFor(storeName, fixtures, componentIds) {
+  const usage = {};
+  for (const fixture of fixtures) {
+    if (!fixture.componentId || !componentIds.has(fixture.componentId)) continue;
+    ((usage[fixture.componentId] ??= {})[storeName] ??= []).push(fixture.name ?? fixture.id);
+  }
+  return usage;
+}
+
+/** 用「索引 + 该店分片 + 本地草稿补丁」拼出 DesignData；缺数据返回 null（调用方回退 SQLite）。 */
+async function designFromSnapshot(storeName?: string): Promise<DesignData | null> {
+  const index = await loadIndex();
+  if (!index?.stores) return null;
+  const previewStore = index.stores[0]?.name;
+  const componentIds = new Set((index.components ?? []).map(component => component.id));
+  const draft = readDraft();
+  const draftFor = name => draft?.stores?.[name];
+
+  // 组件清单：草稿里的 style 覆盖叠到索引上，组件库与场景都读到最新样式。
+  const componentCatalog = (index.components ?? []).map(component => {
+    const style = draft?.componentStyles?.[component.id];
+    return style ? {...component, style: {...component.style, ...style}} : component;
+  });
+
+  let storeData;
+  const patch = draftFor(storeName);
+  if (storeName) {
+    const storeFile = await loadStoreSnapshot(storeName);
+    if (!storeFile) return null;
+    storeData = {...storeFile.layout, fixtures: patch?.fixtures ?? storeFile.fixtures};
+  }
+
+  // 用量：默认取索引里的跨店聚合；当前店有草稿时用草稿重算这一家。
+  const componentUsage = {...(index.usage ?? {})};
+  if (storeName && patch?.fixtures) {
+    for (const perStore of Object.values(componentUsage)) {
+      delete (perStore as Record<string, string[]>)[storeName];
+    }
+    Object.assign(componentUsage, usageFor(storeName, patch.fixtures, componentIds));
+  }
+
+  // 配色：草稿里新增/修改的预设按 style.id 覆盖。
+  const presets = new Map((index.presets ?? []).map(preset => [preset.style?.id, preset]));
+  for (const preset of draft?.presets ?? []) presets.set(preset.style.id, preset);
+  const finishPresets = [...presets.values()].filter(Boolean).map(preset => validateFinishPreset(preset));
+
   return {
-    previewStore: snapshot.stores[0]?.name,
-    componentCatalog: snapshot.components,
-    componentUsage: snapshot.usage ?? {},
+    previewStore,
+    componentCatalog,
+    componentUsage,
     storeData,
-    finishPresets: (snapshot.presets ?? []).map(validateFinishPreset),
+    finishPresets,
   };
 }
 
 export async function loadDesign(storeName?: string): Promise<DesignData> {
-  // 没有本地草稿时用快照出首屏：不必等 688KB 的 wasm 和 sqlite。
-  // 有草稿必须以 sql.js 读草稿库，否则会看不到未发布的改动。
-  if (!readDraft()) {
-    const snapshot = await loadSnapshot();
-    const design = snapshot && designFromSnapshot(snapshot, storeName);
-    if (design) return design;
-  }
+  // 快照可用时（绝大多数情况）走「索引 + 该店分片 + 草稿补丁」：
+  // 不下载 sqlite，也不需要 688KB 的 wasm。
+  const design = await designFromSnapshot(storeName).catch(error => {
+    console.warn('只读快照不可用，回退到 SQLite。', error);
+    return null;
+  });
+  if (design) return design;
   return loadDesignFromSqlite(storeName);
 }
 
@@ -120,48 +184,22 @@ async function loadDesignFromSqlite(storeName?: string): Promise<DesignData> {
   const database = await openDatabase();
   try {
     const previewStore = rows(database, 'SELECT name FROM stores ORDER BY name LIMIT 1')[0]?.[0];
-    let componentCatalog = rows(database, COMPONENT_QUERY).map(parseComponent);
-    let finishPresets = readFinishPresets(database);
-    let draftFixtures = null;
-    let draftUsage = null;
-    const readUsage = source => {
-      const usage = {};
-      for (const [id, store, placements] of rows(source,
-        'SELECT component_id, store, placements FROM component_usage ORDER BY rowid')) {
-        (usage[id] ??= {})[store] = JSON.parse(placements);
-      }
-      return usage;
-    };
-    const draft = readDraft();
-    if (draft?.base === base64(loadedBytes)) {
-      const SQL = await loadSqlJs();
-      const draftDatabase = new SQL.Database(decode(draft.content));
-      try {
-        if (!storeName) {
-          componentCatalog = rows(draftDatabase, COMPONENT_QUERY).map(parseComponent);
-        }
-        const draftPresets = readFinishPresets(draftDatabase);
-        if (draftPresets.length) finishPresets = draftPresets;
-        if (storeName) {
-          draftFixtures = rows(draftDatabase,
-            'SELECT data FROM fixtures WHERE store = ? ORDER BY position', [storeName])
-            .map(([data]) => JSON.parse(data));
-        }
-        draftUsage = readUsage(draftDatabase);
-      } finally {
-        draftDatabase.close();
-      }
-    }
+    const componentCatalog = rows(database, COMPONENT_QUERY).map(parseComponent);
+    const finishPresets = readFinishPresets(database);
     const componentUsage = {};
-    Object.assign(componentUsage, readUsage(database));
-    if (draftUsage) Object.assign(componentUsage, draftUsage);
+    for (const [id, store, placements] of rows(database,
+      'SELECT component_id, store, placements FROM component_usage ORDER BY rowid')) {
+      (componentUsage[id] ??= {})[store] = JSON.parse(placements);
+    }
     let storeData;
     if (storeName) {
       const [[layout]] = rows(database, 'SELECT layout FROM stores WHERE name = ?', [storeName]);
-      storeData = JSON.parse(layout);
-      storeData.fixtures = draftFixtures ?? rows(database,
-        'SELECT data FROM fixtures WHERE store = ? ORDER BY position', [storeName])
-        .map(([data]) => JSON.parse(data));
+      if (layout) {
+        storeData = JSON.parse(layout);
+        storeData.fixtures = rows(database,
+          'SELECT data FROM fixtures WHERE store = ? ORDER BY position', [storeName])
+          .map(([data]) => JSON.parse(data));
+      }
     }
     return {previewStore, componentCatalog, componentUsage, storeData, finishPresets};
   } finally {
@@ -174,8 +212,9 @@ function readFinishPresets(database) {
     .map(([data]) => validateFinishPreset(JSON.parse(data)));
 }
 
+// 注意路径首段是 data（文件改名后旧的「数据/」会让发布 404）。
 const githubFile = 'https://api.github.com/repos/helloxmz/changsha-techan-store-pages/contents/'
-  + ['数据', 'store-design.sqlite'].map(encodeURIComponent).join('/');
+  + ['data', 'store-design.sqlite'].map(encodeURIComponent).join('/');
 
 function base64(bytes) {
   let binary = '';
@@ -197,96 +236,150 @@ async function githubRequest(response) {
 }
 
 const draftKey = 'changsha-store:database-draft';
-const decode = encoded => Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
 
+// 草稿 v2：增量 JSON，不再把整库 base64 存进 localStorage。
+// v1 存的是 {base, content} 两个整库 base64（约库体积的 2.7 倍），
+// 数据库到 1MB 左右就会撑爆 localStorage 配额，而且每次保存都要加载 wasm。
+//
+// 形状：
+//   {version: 2, dbHash, stores: {店名: {fixtures}}, componentStyles: {组件ID: style}, presets: [...]}
+// dbHash 对应快照索引里的 dbHash，用来判断草稿是不是基于旧库。
 export function readDraft() {
   try {
-    return JSON.parse(localStorage.getItem(draftKey) || 'null');
+    const draft = JSON.parse(localStorage.getItem(draftKey) || 'null');
+    if (!draft) return null;
+    if (draft.version !== 2) return null; // 旧的整库草稿不再支持（见 discardDraft 提示）
+    return draft;
   } catch {
     return null;
   }
 }
 
-/** 读取可能走了快照，此时还没拉过 sqlite；写入前必须先补齐原始字节。 */
+function writeDraft(draft) {
+  const next = {
+    version: 2,
+    dbHash: draft.dbHash ?? indexPath?.dbHash ?? '',
+    stores: draft.stores ?? {},
+    componentStyles: draft.componentStyles ?? {},
+    presets: draft.presets ?? [],
+  };
+  localStorage.setItem(draftKey, JSON.stringify(next));
+  return next;
+}
+
+export function discardDraft() {
+  localStorage.removeItem(draftKey);
+}
+
+/** 草稿是不是基于当前这版数据库；索引还没拿到时按"可用"处理。 */
+export function draftIsStale() {
+  const draft = readDraft();
+  if (!draft?.dbHash || !indexPath?.dbHash) return false;
+  return draft.dbHash !== indexPath.dbHash;
+}
+
+function assertDraftFresh(draft) {
+  if (!draft) return;
+  if (draft.dbHash && indexPath?.dbHash && draft.dbHash !== indexPath.dbHash) {
+    throw new Error('已有草稿基于旧版数据库，请先在首页处理该草稿。');
+  }
+}
+
+function mutateDraft(mutate) {
+  const draft = readDraft() ?? {};
+  mutate(draft);
+  return writeDraft(draft);
+}
+
+export function saveFixturesDraft(store, fixtures) {
+  return mutateDraft(draft => {
+    assertDraftFresh(draft);
+    draft.stores = {...(draft.stores ?? {}), [store]: {fixtures}};
+  });
+}
+
+export function saveComponentDraft(id, style) {
+  return mutateDraft(draft => {
+    assertDraftFresh(draft);
+    draft.componentStyles = {...(draft.componentStyles ?? {}), [id]: style};
+  });
+}
+
+export function saveFinishPresetDraft(value) {
+  const preset = validateFinishPreset(value);
+  return mutateDraft(draft => {
+    assertDraftFresh(draft);
+    const presets = (draft.presets ?? []).filter(item => item.style?.id !== preset.style.id);
+    presets.push(preset);
+    draft.presets = presets;
+  });
+}
+
+/** 补齐 sqlite 原始字节（只有写回/发布这类"需要整库"的路径才用）。 */
 async function ensureLoadedBytes() {
   if (loadedBytes) return;
   const database = await openDatabase();
   database.close();
 }
 
-async function updateDraft(update) {
+/**
+ * 把「库 + 草稿增量」落成一份完整 sqlite 字节：写入项目数据库与发布都用它。
+ * 这里才需要 sql.js，日常读写草稿完全不碰 wasm。
+ */
+export async function materializeDatabase() {
   await ensureLoadedBytes();
   const SQL = await loadSqlJs();
-  const existing = readDraft();
-  const base = base64(loadedBytes);
-  if (existing && existing.base !== base) {
-    throw new Error('已有草稿基于旧版数据库，请先在首页处理该草稿。');
-  }
-  const database = new SQL.Database(existing ? decode(existing.content) : loadedBytes);
+  const draft = readDraft();
+  const database = new SQL.Database(loadedBytes);
   try {
-    update(database);
-    localStorage.setItem(draftKey, JSON.stringify({base, content:base64(database.export())}));
+    const known = new Set(rows(database, 'SELECT id FROM components').map(([id]) => id));
+    for (const [store, patch] of Object.entries(draft?.stores ?? {})) {
+      const fixtures = (patch as {fixtures?: any[]}).fixtures ?? [];
+      database.run('DELETE FROM fixtures WHERE store = ?', [store]);
+      const insert = database.prepare('INSERT INTO fixtures (store, position, data) VALUES (?, ?, ?)');
+      try {
+        fixtures.forEach((fixture, index) => insert.run([store, index, JSON.stringify(fixture)]));
+      } finally {
+        insert.free();
+      }
+      // 用量随摆放一起更新，组件库里的“用在哪些门店”才是准的。
+      database.run('DELETE FROM component_usage WHERE store = ?', [store]);
+      const usage = database.prepare('INSERT INTO component_usage (component_id, store, placements) VALUES (?, ?, ?)');
+      try {
+        const byComponent = new Map();
+        for (const fixture of fixtures) {
+          if (!fixture.componentId || !known.has(fixture.componentId)) continue;
+          const names = byComponent.get(fixture.componentId) ?? [];
+          names.push(fixture.name ?? fixture.id);
+          byComponent.set(fixture.componentId, names);
+        }
+        for (const [componentId, names] of byComponent) {
+          usage.run([componentId, store, JSON.stringify(names)]);
+        }
+      } finally {
+        usage.free();
+      }
+    }
+    for (const [id, style] of Object.entries(draft?.componentStyles ?? {})) {
+      database.run("UPDATE components SET data = json_set(data, '$.style', json(?)) WHERE id = ?",
+        [JSON.stringify(style), id]);
+    }
+    for (const preset of draft?.presets ?? []) {
+      database.run(`INSERT INTO finish_presets (id, position, data)
+        VALUES (?, (SELECT coalesce(max(position), -1) + 1 FROM finish_presets), ?)
+        ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
+        [preset.style.id, JSON.stringify(preset)]);
+    }
+    return database.export();
   } finally {
     database.close();
   }
 }
 
-export function saveComponentDraft(id, style) {
-  return updateDraft(database => {
-    database.run("UPDATE components SET data = json_set(data, '$.style', json(?)) WHERE id = ?",
-      [JSON.stringify(style), id]);
-    if (database.getRowsModified() !== 1) throw new Error('数据库里找不到该组件。');
-  });
-}
-
-export function saveFixturesDraft(store, fixtures) {
-  return updateDraft(database => {
-    database.run('DELETE FROM fixtures WHERE store = ?', [store]);
-    const statement = database.prepare('INSERT INTO fixtures (store, position, data) VALUES (?, ?, ?)');
-    try {
-      fixtures.forEach((fixture, index) => statement.run([store, index, JSON.stringify(fixture)]));
-    } finally {
-      statement.free();
-    }
-    // 组件用量随摆放一起更新，组件库里的“用在哪些门店”才是准的。
-    const known = new Set(rows(database, 'SELECT id FROM components').map(([id]) => id));
-    const byComponent = new Map();
-    for (const fixture of fixtures) {
-      const componentId = fixture.componentId;
-      if (!componentId || !known.has(componentId)) continue;
-      const names = byComponent.get(componentId) ?? [];
-      names.push(fixture.name ?? fixture.id);
-      byComponent.set(componentId, names);
-    }
-    database.run('DELETE FROM component_usage WHERE store = ?', [store]);
-    const usage = database.prepare('INSERT INTO component_usage (component_id, store, placements) VALUES (?, ?, ?)');
-    try {
-      for (const [componentId, names] of byComponent) {
-        usage.run([componentId, store, JSON.stringify(names)]);
-      }
-    } finally {
-      usage.free();
-    }
-  });
-}
-
-export function saveFinishPresetDraft(value) {
-  const preset = validateFinishPreset(value);
-  return updateDraft(database => {
-    database.run(`INSERT INTO finish_presets (id, position, data)
-      VALUES (?, (SELECT coalesce(max(position), -1) + 1 FROM finish_presets), ?)
-      ON CONFLICT(id) DO UPDATE SET data = excluded.data`,
-      [preset.style.id, JSON.stringify(preset)]);
-  });
-}
-
-// 仅本地开发服务器可用：把当前草稿写回 data/store-design.sqlite。
+// 仅本地开发服务器可用：把「库 + 草稿增量」写回 data/store-design.sqlite。
 export async function writeDatabaseFile() {
   if (!import.meta.env.DEV) throw new Error('只有本地开发服务器支持写入项目数据库。');
-  await ensureLoadedBytes();
-  const draft = readDraft();
-  const usable = draft?.base === base64(loadedBytes);
-  const bytes = usable ? decode(draft.content) : loadedBytes;
+  const bytes = await materializeDatabase();
   const response = await fetch('/__write-database', {method: 'POST', body: bytes});
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload.ok) throw new Error(payload.error || `写入失败（HTTP ${response.status}）。`);
@@ -294,10 +387,6 @@ export async function writeDatabaseFile() {
   // 已经落到文件里，浏览器草稿没有继续存在的必要。
   discardDraft();
   return payload.bytes;
-}
-
-export function discardDraft() {
-  localStorage.removeItem(draftKey);
 }
 
 async function validateDesign(bytes) {
@@ -319,11 +408,13 @@ async function validateDesign(bytes) {
 }
 
 export async function publishDatabase(token, file) {
-  if (!file) await ensureLoadedBytes();
   const draft = file ? null : readDraft();
-  const base = draft?.base ?? base64(loadedBytes);
-  const bytes = file ? new Uint8Array(await file.arrayBuffer())
-    : draft ? decode(draft.content) : loadedBytes;
+  // 只有"没有草稿且用户没上传文件"时才可以直接用原始字节；
+  // 草稿是增量 JSON，要先落到 sqlite 上再发布。
+  const bytes = file
+    ? new Uint8Array(await file.arrayBuffer())
+    : draft ? await materializeDatabase() : await (async () => { await ensureLoadedBytes(); return loadedBytes; })();
+  const base = base64(loadedBytes ?? bytes);
   await validateDesign(bytes);
   const content = base64(bytes);
   const headers = {
@@ -336,7 +427,8 @@ export async function publishDatabase(token, file) {
   }
   const remote = current.content.replace(/\s/g, '');
   if (remote === content) {
-    if (draft && readDraft()?.content === content) discardDraft();
+    // 远端已是这份内容：本地草稿的目的已经达成。
+    if (draft) discardDraft();
     return null;
   }
   if (remote !== base) {
@@ -347,7 +439,7 @@ export async function publishDatabase(token, file) {
     headers:{...headers, 'Content-Type':'application/json'},
     body:JSON.stringify({message:'发布门店设计数据库', content, sha:current.sha, branch:'main'}),
   }));
-  if (draft && readDraft()?.content === content) discardDraft();
+  if (draft) discardDraft();
   loadedBytes = bytes;
   return result.commit.sha;
 }

@@ -149,15 +149,25 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 | 门店几何基准：墙线、坐标原点 | 由 `layout.footprint` 推导，不存也不写死 |
 | 商品清单（原产品清单文件） | 已迁到 `products` 表；页面经 `loadProducts()` 读取 |
 
-### 只读快照（首屏优化，不是数据来源）
+### 只读快照与草稿（首屏优化，都不是数据来源）
 
-`data/store-design.snapshot.json` 是**构建期从 sqlite 生成的派生产物**，唯一用途是把首屏读取从"下载 688KB 的 sql.js wasm"降到"下载 13.6KB（gzip 4.7KB）的 JSON"。实测 400kbps 下组件库出卡片从 9.6s 降到 2.4s。
+**快照拆成「索引 + 每店一份」**：`data/snapshot/index.json`（门店清单、组件、商品、配色、跨店用量、`dbHash`）+ `data/snapshot/store-<n>.json`（该店 `layout` + `fixtures`）。打开某家店只下载索引和那一家，访客开销与门店总数解耦。
 
-- 生成：`node scripts/build-data-snapshot.mjs`。已接进 `vite.config.js`——开发服务器启动、`vite build`、以及「写入项目数据库」之后都会自动重新生成。文件在 `.gitignore` 里，**不要手改、不要提交**。
-- 使用：`src/data/readData.ts` 的 `listStores` / `loadProducts` / `loadDesign` 在**没有本地草稿时**读快照；一旦存在 `changsha-store:database-draft` 草稿，仍走 sql.js + sqlite，否则看不到未发布的改动。
-- 写入路径（保存草稿、发布、写回数据库）不受影响：`ensureLoadedBytes()` 会先补齐 sqlite 原始字节，`loadSqlJs()` 才懒加载 wasm。
-- 不要给 `sql-wasm.wasm` 加 `preload`：那会让每个页面都无条件下载 688KB，正好抵消这个优化。
-- 改动表结构时必须同步 `scripts/build-data-snapshot.mjs` 的查询，否则快照会缺字段（`designFromSnapshot` 会返回 null 并回退到 sqlite，功能不受影响但优化失效）。
+- 生成：`node scripts/build-data-snapshot.mjs`；已接进 `vite.config.js`（dev 启动、`vite build`、写回数据库之后都会重跑）。目录在 `.gitignore` 里，**不要手改、不要提交**。
+- 读取：`src/data/readData.ts` 的 `listStores` / `loadProducts` / `loadDesign` 优先用快照；快照缺失时回退 sql.js + sqlite。
+- 每店分片是运行时才知道的文件名，用 `import.meta.glob('../../data/snapshot/store-*.json', {query:'?url'})` 拿打包后的 URL。
+
+**草稿是增量 JSON（v2），不再是整库 base64**：
+
+```json
+{"version": 2, "dbHash": "…", "stores": {"店名": {"fixtures": [...]}},
+ "componentStyles": {"组件ID": {...}}, "presets": [...]}
+```
+
+- 键仍是 `changsha-store:database-draft`；`version !== 2` 的旧整库草稿读出来当作没有（旧的会占库体积的 2.7 倍，约 1MB 就撑爆 localStorage）。
+- 保存只写 JSON，**不加载 wasm**；实测一次保存 4,008 字符（旧格式同场景 196,632 字符）。
+- 只有「写入项目数据库」和「发布」需要整库：`materializeDatabase()` 把 sqlite + 草稿增量落成一份完整字节，这时才加载 sql.js。
+- `dbHash` 对不上（快照重建过）时，保存会抛「已有草稿基于旧版数据库」，先在首页丢弃草稿。
 
 组件语义也进了库：`components` 表的 `base_elevation`、`collision`、`wall_finish` 三列。`fixtureResolver.ts` 把它们挂到 fixture 上，碰撞与高度判断读字段，**不再按 `kind` 字符串在代码里枚举**。新增组件类型只加数据，不用改判断逻辑。
 
