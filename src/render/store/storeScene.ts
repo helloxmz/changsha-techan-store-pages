@@ -15,7 +15,8 @@ import {createElement} from 'react';
 import {createStorage} from './structure/storage';
 import {createIsland} from './structure/island';
 import {createShell} from './structure/shell';
-import {createShopSign} from './structure/shopSign';
+import {createSignPillars} from './structure/shopSign';
+import {createShopSignBoard} from '../../domain/components/shopSignBoard';
 import {FixtureView} from './components/Fixture';
 import {StructureView} from './components/Structure';
 import {mountModelCanvas} from '../../../src/components/ModelCanvas';
@@ -270,8 +271,15 @@ export function renderStoreModel({
     createStorage({THREE, scene: parent, storeData, X, Z, block, mesh, color, fixture});
     return null;
   };
-  const shopSign = createShopSign({THREE, scene, storeData, X, Z, block, mesh});
-  const {signArt, signTexture, signPixelsPerMeter, titleStart} = shopSign;
+  // 门头墙垛仍是结构（不是可摆放家具）；招牌板已抽成组件 kind: 'shop-sign'，
+  // 由 fixtures 摆放，这里只负责把它的画布接出来给品牌 logo 用。
+  createSignPillars({scene, storeData, block});
+  const drawSignBoard = createShopSignBoard({THREE, mesh, block, X, Z, storeData});
+  let signBoard = null;
+  // 冷柜/墙面标签要读"招牌标题字体"，它不该依赖招牌是否存在：
+  // 这里备一个只提供字体的画布上下文。
+  const titleFontArt = document.createElement('canvas').getContext('2d');
+  titleFontArt.font = '700 308px "Songti SC", "Noto Serif CJK SC", "SimSun", serif';
 
   let drawCoolerLogo;
   const {drawChangshaWall, wallDisplayLogos} = createWallDrawer({THREE, X, Z, scene, storeData, mesh, color});
@@ -302,13 +310,17 @@ export function renderStoreModel({
     logoArt.putImageData(pixels,0,0);
     const cropWidth = right-left+1;
     const cropHeight = bottom-top+1;
+    const signArt = signBoard?.art;
+    const signPixelsPerMeter = signBoard?.pixelsPerMeter;
+    const titleStart = signBoard?.titleStart ?? 0;
+    if (!signArt || !signPixelsPerMeter) return;   // 没有摆放招牌板时跳过
     const logoHeight = .34*signPixelsPerMeter;
     const logoWidth = logoHeight*cropWidth/cropHeight;
     signArt.drawImage(logoCanvas,left,top,cropWidth,cropHeight,
       titleStart-logoWidth+.04*signPixelsPerMeter,.23*signPixelsPerMeter,logoWidth,logoHeight);
     for (const updateLogo of wallDisplayLogos) updateLogo(brandLogo,left,top,cropWidth,cropHeight);
     drawCoolerLogo?.(logoCanvas,left,top,cropWidth,cropHeight);
-    signTexture.needsUpdate = true;
+    signBoard.texture.needsUpdate = true;
     // 首帧会带上这次贴图更新，所以未就绪时不必抢先绘制。
     if (sceneReady) draw();
   };
@@ -457,7 +469,9 @@ export function renderStoreModel({
   const drawCatalogFixtures = createCatalogDrawer({
     THREE, X, Z, scene, storeData, mesh, color, wood, worktopWood, shelfWood, doorGreen, islandDoorGreen,
     withCatalogFixture, drawChangshaWall, drawCatalogMachine, badge, displayShelves, upper, upperLabels, openDisplay,
-    lowerHeight, lowerDoors, block, cabinetFinishRoles, signArt, previewComponent,
+    lowerHeight, lowerDoors, block, cabinetFinishRoles, signArt: titleFontArt, previewComponent,
+    drawSignBoard,
+    setSignBoardParts(parts) { signBoard = parts; },
     setCoolerLogo(callback) { drawCoolerLogo = callback; },
   });
   function releaseIfReplayable(f: Fixture) {

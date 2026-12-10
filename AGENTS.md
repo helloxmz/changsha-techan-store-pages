@@ -137,6 +137,21 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 `planDrawing` 里岛台净距、小仓库图形等都按「构件是否存在」逐条判断：新店没有 `08`/`07`/`02`/`06`/`09A`/`storage` 时跳过对应标注，不会报错。
 
+### 已组件化的"非家具"对象
+
+两个原本画死在代码里的东西现在都是普通构件（`components` 表有行、`fixtures` 有摆位、组件库有卡片）：
+
+| 组件 | kind | 说明 |
+| --- | --- | --- |
+| 临街招牌 | `shop-sign` | 招牌板 + 画布文字。**文字与配色仍取门店级数据**（`layout.shopTitle` / `layout.sign.boardColor`），所以同一块招牌换到别的门店会自动换店名；位置与尺寸由 fixture 决定，可在 3D 里拖动缩放。门头两侧**墙垛仍是结构**（`structure/shopSign.ts` 的 `createSignPillars`，由 `layout.sign.pillars` 驱动）——墙垛是建筑实体，不是可摆家具。 |
+| 礼品盒 | `gift-box` | 盒体 + 盒盖。原先在"04 挂腊肉架"的抽屉里画死 4 个，现在是 4 条独立 fixture，可单独摆放/删除。 |
+
+- **fixture 可以覆盖底标高**：`resolveFixture` 现在是 `item.baseElevation ?? component.baseElevation ?? 0`。礼品盒放在 2.15 m 的挂架顶、也能放在 0.9 m 的台面，这属于"这次摆放"而不是组件定义。之前只认组件值，所以盒子会掉到地上。
+- 品牌 logo 仍画在招牌画布上：`shopSignBoard` 返回 `{art, texture, pixelsPerMeter, titleStart, canvas}`，场景通过 `setSignBoardParts` 接到后叠 logo；没摆放招牌时跳过（不报错）。
+- 冷柜/墙面标签要读"招牌标题字体"，现在用独立的字体上下文（`titleFontArt`），不再依赖招牌是否存在。
+- `layout.sign` 里只剩仍在用的字段（`boardColor` / `borderColor` / `pillarColor` / `pillars` / `pillarInfo`）；尺寸与位置那 8 个字段已随组件化删除，别再往那里加。
+- 回归里的基线计数集中在 `01` / `02` 顶部的 `BASE_FIXTURES` / `BASE_CATALOG`，改数据时同步这两个数（当前 27 / 17）。
+
 ## 平面图与 3D 必须完全一致（不变量）
 
 两者读的是**同一份** `storeData.fixtures`（同为 `loadDesign` 的输出，含草稿补丁），所以任何一边改绘制都要保证另一边等价：

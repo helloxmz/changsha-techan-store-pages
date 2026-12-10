@@ -1,4 +1,4 @@
-export function createCatalogDrawer({THREE, X, Z, scene, storeData, mesh, color, wood, worktopWood, shelfWood, doorGreen, islandDoorGreen, withCatalogFixture, drawChangshaWall, drawCatalogMachine, badge, displayShelves, upper, upperLabels, openDisplay, lowerHeight, lowerDoors, block, cabinetFinishRoles, signArt, setCoolerLogo, previewComponent}) {
+export function createCatalogDrawer({THREE, X, Z, scene, storeData, mesh, color, wood, worktopWood, shelfWood, doorGreen, islandDoorGreen, withCatalogFixture, drawChangshaWall, drawCatalogMachine, badge, displayShelves, upper, upperLabels, openDisplay, lowerHeight, lowerDoors, block, cabinetFinishRoles, signArt, setCoolerLogo, drawSignBoard, setSignBoardParts, previewComponent}) {
   // 使用门店模型提供的材质、场景和绘制函数。场地专属结构由门店绘制。
   function drawCatalogFixtures(fixtures) {
     for (const f of fixtures) {
@@ -136,6 +136,21 @@ export function createCatalogDrawer({THREE, X, Z, scene, storeData, mesh, color,
       badge(id,x+w/2,y+d/2,h+.16);
       return;
     }
+    if (kind === 'shop-sign') {
+      // 招牌板：文字取自门店 shopTitle，位置/尺寸取自 fixture。
+      const parts = drawSignBoard(f, scene);
+      setSignBoardParts?.(parts, f);
+      return;
+    }
+    if (kind === 'gift-box') {
+      // 礼品盒：盒体 + 盒盖两道，尺寸由 fixture 决定，可单独摆放。
+      const boxBase = Number(f.baseElevation) || 0;
+      const boxHeight = Number(f.height) || .14;
+      const boxInfo = name + ' · 柜顶礼品盒';
+      block(x,y,w,d,boxBase,boxHeight,'#b85d55',scene,boxInfo);
+      block(x-1,y-1,w+2,d+2,boxBase+boxHeight,.027,'#a44941',scene,boxInfo);
+      return;
+    }
     const rack = kind === 'rack';
     if (rack) {
       const sideThickness = 6;
@@ -152,12 +167,7 @@ export function createCatalogDrawer({THREE, X, Z, scene, storeData, mesh, color,
         rod.rotation.x = Math.PI/2;
         rod.position.set(X(x+w*.36),level,Z(y+d/2));
       }
-      for (const fraction of previewComponent ? [] : [.17,.39,.61,.83]) {
-        const boxY = y+d*fraction-43;
-        const boxInfo = name+' · 柜顶礼品盒';
-        block(x+8,boxY,w-16,86,h,.14,'#b85d55',scene,boxInfo);
-        block(x+7,boxY-1,w-14,88,h+.14,.027,'#a44941',scene,boxInfo);
-      }
+      // 柜顶礼品盒已抽成独立组件（kind: 'gift-box'），由 fixtures 摆放，不再画在这里。
     } else {
       const wallBase = kind==='wall-base';
       const doubleSidedDoors = kind==='double-sided';

@@ -7,13 +7,15 @@
 //   主区改用 .page--stage 让视口吃掉整屏高度，画布因此比原来高。
 //   6abc5a7a → cb5fe047 —— 界面配色改成中性黑白灰（绿色只留给店铺配色），
 //   页面底色与文字色变化，模型本身没动。
+//   cb5fe047 → 19b8d238 —— 招牌板与礼品盒从"结构/柜内画死"改为组件构件
+//   （kind: 'shop-sign' / 'gift-box'），绘制顺序与网格划分变化，几何位置不变。
 // 注意：这两次都改了画布尺寸/页面底色，所以第 10 套（纯画布预览）也会跟着变；
 // "3D 代码没改"要用 git diff 证明（storeScene / island / domain 均无改动），
 // 不能只靠第 10 套哈希不变来证明。
 const PORT = Number(process.env.CDP_PORT ?? 9333);
 const BASE = process.env.BASE_URL ?? 'http://localhost:5199';
 const STORE = process.env.STORE ?? '长沙黄兴广场沃尔玛侧街店';
-const EXPECT = process.env.EXPECT_HASH ?? 'cb5fe047';
+const EXPECT = process.env.EXPECT_HASH ?? '19b8d238';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const {createHash} = await import('node:crypto');
 

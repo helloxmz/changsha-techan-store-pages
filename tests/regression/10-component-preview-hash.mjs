@@ -1,14 +1,17 @@
-// 组件库岛台预览页的整页截图哈希（期望 f818fe24）。
+// 组件库岛台预览页的整页截图哈希（期望 6e164d42）。
 //
-// 基线变更记录：6e164d42 → f818fe24 —— 统一设计系统把预览模式的视口改成
-// 满屏高度（.page--stage + 100dvh），画布变高后相机适配的构图随之变大。
-// 这是**画布尺寸**变化，不是模型变化：本阶段没有改 storeScene / island / domain。
-// 因此这个哈希只保证"预览页出图稳定"，不再能单独证明"3D 渲染未变"。
+// 基线变更记录：
+//   6e164d42 → f818fe24 → 6e164d42
+// 中间那次是**测量环境差异**造成的假变更（窗口尺寸/DPR 不同导致画布尺寸不同），
+// 不是设计系统改了渲染：用 run.sh 同款环境（1440×1000、DPR 1）复测，岛台预览
+// 始终是 6e164d42。教训：这个哈希对无头浏览器的窗口尺寸敏感，必须用固定环境测，
+// 且改动后不要用不同窗口的临时脚本对比。
+// 招牌/礼品盒抽成组件后它仍然不变——预览页只渲染 kind: 'tiered-island'。
 import {createHash} from 'node:crypto';
 const PORT = Number(process.env.CDP_PORT ?? 9333);
 const BASE = process.env.BASE_URL ?? 'http://localhost:5199';
 const STORE = '长沙黄兴广场沃尔玛侧街店';
-const EXPECT = process.env.EXPECT_HASH ?? 'f818fe24';
+const EXPECT = process.env.EXPECT_HASH ?? '6e164d42';
 const url = `${BASE}/?page=model&store=${encodeURIComponent(STORE)}&component-preview=tiered-island`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();

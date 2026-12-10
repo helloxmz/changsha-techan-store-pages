@@ -14,8 +14,10 @@ export function createFixtureResolver(componentCatalog: ComponentRecord[]) {
       d: item.d ?? component.depth_m * scale.y,
       height: item.height ?? component.height_m,
       kind: component.kind,
-      // 语义随组件走：底标高、是否参与碰撞、是否墙面饰面
-      baseElevation: component.baseElevation ?? 0,
+      // 语义默认随组件走，但允许"这一次摆放"覆盖底标高：
+      // 礼品盒放在 2.15 m 的挂架顶上、也能放在 0.9 m 的台面上，
+      // 那是摆放位置决定的，不属于组件本身的定义。
+      baseElevation: item.baseElevation ?? component.baseElevation ?? 0,
       collision: component.collision !== false,
       wallFinish: component.wallFinish === true,
       style: {...component.style, ...item.style},

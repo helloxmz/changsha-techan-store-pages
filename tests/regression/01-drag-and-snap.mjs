@@ -2,6 +2,10 @@
 const PORT = Number(process.env.CDP_PORT ?? 9333);
 const BASE = process.env.BASE_URL ?? 'http://localhost:5174';
 const TARGET = process.argv[2];
+// 本店数据的基线计数：改动门店构件/组件时同步这两个数。
+// 27 = 原 22 条 + 招牌板 1 + 礼品盒 4；17 = 原 15 个组件 + 招牌 + 礼品盒。
+const BASE_FIXTURES = 27;
+const BASE_CATALOG = 17;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function findTarget() {
@@ -86,8 +90,8 @@ check('场景就绪', ready);
 const snapshot = () => cdp.eval('JSON.stringify(window.__storeEditor.getSnapshot())').then(JSON.parse);
 let state = await snapshot();
 check('编辑模式开启', state.editing === true);
-check('构件列表已填充', state.fixtures.length === 22, `实际 ${state.fixtures.length}`);
-check('组件库已加载', state.catalog.length === 15, `实际 ${state.catalog.length}`);
+check('构件列表已填充', state.fixtures.length === BASE_FIXTURES, `实际 ${state.fixtures.length}`);
+check('组件库已加载', state.catalog.length === BASE_CATALOG, `实际 ${state.catalog.length}`);
 check('画布已挂载', await cdp.eval('Boolean(document.querySelector("#viewport canvas"))'));
 
 // ── 拖动 ───────────────────────────────────────────────
@@ -187,14 +191,14 @@ if (target) {
   // ── 新增 ──────────────────────────────────────────
   const added = await cdp.eval(`window.__storeEditor.actions.addFixture('side-table')`);
   state = await snapshot();
-  check('新增构件', added === true && state.fixtures.length === 23, `数量 ${state.fixtures.length}`);
+  check('新增构件', added === true && state.fixtures.length === BASE_FIXTURES + 1, `数量 ${state.fixtures.length}`);
   const addedFixture = state.fixtures.find(f => f.componentId === 'side-table' && f.id.startsWith('editor-'));
 
   // ── 删除 ──────────────────────────────────────────
   if (addedFixture) {
     await cdp.eval(`window.__storeEditor.actions.deleteFixture(${JSON.stringify(addedFixture.id)})`);
     state = await snapshot();
-    check('删除构件', state.fixtures.length === 22, `数量 ${state.fixtures.length}`);
+    check('删除构件', state.fixtures.length === BASE_FIXTURES, `数量 ${state.fixtures.length}`);
   }
 
   // 再新增一件，用于验证保存后刷新仍在

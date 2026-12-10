@@ -1,6 +1,10 @@
 // 回归：碰撞、撤销重做、编辑模式相机规则、组件用量同步。
 const PORT = Number(process.env.CDP_PORT ?? 9333);
 const BASE = process.env.BASE_URL ?? 'http://localhost:5174';
+// 本店数据的基线计数：改动门店构件/组件时同步这两个数。
+// 27 = 原 22 条 + 招牌板 1 + 礼品盒 4；17 = 原 15 个组件 + 招牌 + 礼品盒。
+const BASE_FIXTURES = 27;
+const BASE_CATALOG = 17;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function findTarget() {
@@ -64,7 +68,7 @@ for (let i = 0; i < 80; i++) {
 const snapshot = () => cdp.eval('JSON.stringify(window.__storeEditor.getSnapshot())').then(JSON.parse);
 let state = await snapshot();
 check('场景就绪', state.ready === true);
-check('构件基数 22', state.fixtures.length === 22, String(state.fixtures.length));
+check('构件基数 ' + BASE_FIXTURES, state.fixtures.length === BASE_FIXTURES, String(state.fixtures.length));
 
 // ── 1. 编辑模式：左键空白不转视角，右键才转 ─────────────
 const canvasRect = JSON.parse(await cdp.eval(`JSON.stringify(document.querySelector('#viewport canvas').getBoundingClientRect())`));
@@ -113,7 +117,7 @@ await cdp.eval(`window.__storeEditor.actions.addFixture('side-table')`);
 await sleep(300);
 state = await snapshot();
 const added = state.fixtures.at(-1);
-check('新增构件', state.fixtures.length === 23 && Boolean(added), `数量 ${state.fixtures.length}`);
+check('新增构件', state.fixtures.length === BASE_FIXTURES + 1 && Boolean(added), `数量 ${state.fixtures.length}`);
 check('新增后无重叠', (await cdp.eval('JSON.stringify(window.__storeEditor.actions.debugOverlaps())')) === '[]',
   await cdp.eval('JSON.stringify(window.__storeEditor.actions.debugOverlaps())'));
 
@@ -170,11 +174,11 @@ check('被拦下的位移小于拖动距离',
 // ── 6. 删除 + 撤销恢复 ───────────────────────────────
 await cdp.eval(`window.__storeEditor.actions.deleteFixture(${JSON.stringify(added.id)})`);
 await sleep(250);
-check('删除构件', (await snapshot()).fixtures.length === 22);
+check('删除构件', (await snapshot()).fixtures.length === BASE_FIXTURES);
 await cdp.eval('window.__storeEditor.actions.undo()');
 await sleep(300);
 state = await snapshot();
-check('撤销删除后恢复', state.fixtures.length === 23 && state.fixtures.some(f => f.id === added.id));
+check('撤销删除后恢复', state.fixtures.length === BASE_FIXTURES + 1 && state.fixtures.some(f => f.id === added.id));
 
 // ── 7. 保存并刷新 ───────────────────────────────────
 await cdp.eval('window.__storeEditor.actions.saveLayout()', true);

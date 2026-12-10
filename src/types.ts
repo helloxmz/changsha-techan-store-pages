@@ -10,15 +10,9 @@ export interface Point {
 /** 门店轮廓上的一个点，[x, y] 平面坐标。 */
 export type FootprintPoint = [number, number];
 
+/** 门头：招牌板的尺寸与位置已改由 shop-sign 构件（fixtures）决定，
+    这里只剩墙垛（结构）与配色。 */
 export interface StoreSign {
-  width?: number;
-  height?: number;
-  bottom?: number;
-  center?: number;
-  planScale?: number;
-  boardPlanY?: number;
-  boardPlanDepth?: number;
-  facePlanY?: number;
   boardColor?: string;
   borderColor?: string;
   pillarColor?: string;
