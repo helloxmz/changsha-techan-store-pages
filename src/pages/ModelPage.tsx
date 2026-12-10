@@ -56,8 +56,18 @@ function ModelPage({controls}: {controls: ModelControls}) {
     return () => removeEventListener('beforeunload', warn);
   }, [state.layoutDirty]);
   return (
-<main>
-<header><a className="home-link" href="?page=home"><span aria-hidden="true">←&nbsp;</span>返回门店首页</a><h1>{state.storeName || '门店'}</h1><p>{state.editing ? '布局编辑 · 改动写入本地草稿' : '3D 摆位模型'} <a href={'?page=plan&store=' + encodeURIComponent(state.storeName || '')}>查看平面图</a> <a href="?page=catalog">组件库</a></p></header>
+<main className="page page--wide page--stage">
+<header className="page-header page-header--compact">
+<nav className="crumbs" aria-label="门店导航">
+<a href="?page=home"><span aria-hidden="true">←</span> 门店首页</a>
+<span className="sep" aria-hidden="true">·</span>
+<a href={'?page=plan&store=' + encodeURIComponent(state.storeName || '')}>平面图</a>
+<span className="sep" aria-hidden="true">·</span>
+<a href="?page=catalog">组件库</a>
+</nav>
+<h1>{state.storeName || '门店'}</h1>
+<p className="lede">{state.editing ? '布局编辑 · 改动写入本地草稿' : '3D 摆位模型'}</p>
+</header>
 <div className="model-tools" data-open={toolsOpen ? 'true' : 'false'}>
 <button type="button" className="model-tools-toggle" aria-expanded={toolsOpen} aria-controls="model-tools-body"
   onClick={() => setToolsOpen(open => !open)}>视图与配色</button>

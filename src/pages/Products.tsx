@@ -45,14 +45,15 @@ function ProductList({products}: {products: Product[]}) {
     [product.name, product.category, product.form].some(value => value.toLowerCase().includes(keyword))
   );
 
-  return <main>
-    <header>
-      <nav aria-label="门店导航">
-        <a href="?page=home">← 返回门店首页</a>
+  return <main className="page">
+    <header className="page-header">
+      <nav className="crumbs" aria-label="门店导航">
+        <a href="?page=home"><span aria-hidden="true">←</span> 返回门店首页</a>
+        <span className="sep" aria-hidden="true">·</span>
         <a href="?page=catalog">门店组件库</a>
       </nav>
       <h1>产品组件库</h1>
-      <p>点击卡片查看详情：有 3D 模型的商品可以在详情里拖动旋转。列表不加载 3D。</p>
+      <p className="lede">点击卡片查看详情：有 3D 模型的商品可以在详情里拖动旋转。列表不加载 3D。</p>
     </header>
 
     <section aria-label="产品组件">

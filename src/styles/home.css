@@ -1,171 +1,211 @@
-/* 首页：门店列表与数据库发布面板 */
-:root {
-      color-scheme: light;
-      font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-      color: #20382e;
-      background: #f5f3eb;
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; }
-    main {
-      max-width: 64rem;
-      margin-inline: auto;
-      padding: clamp(1.25rem, 4vw, 2.75rem) clamp(1rem, 5vw, 3rem);
-    }
-    .brand { color: #536759; font-size: .9rem; letter-spacing: .12em; }
-    h1 { margin: .6rem 0 0; font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.12; }
-    .stores {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: .85rem;
-      margin-block-start: 1.25rem;
-    }
-    article {
-      overflow: hidden;
-      border: 1px solid #b8c3b6;
-      border-radius: .75rem;
-      background: #fffdf6;
-    }
-    /* 门店卡片的静态缩略图（预生成 WebP），点图直接进模型页。 */
-    .store-thumb {
-      display: block;
-      aspect-ratio: 16 / 10;
-      /* 门店少时 16:10 会很高，卡住上限让多个门店不至于把首页拉成瀑布。 */
-      max-height: 24rem;
-      background: #f0f1e8;
-      border-bottom: 1px solid #dfe4d7;
-      overflow: hidden;
-    }
-    .store-thumb img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .store-thumb-empty {
-      display: grid;
-      place-items: center;
-      height: 100%;
-      color: #7d8f83;
-      font-size: .85rem;
-    }
-    .store-details {
-      padding-block: .7rem .85rem;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: .6rem 1rem;
-      padding: .65rem clamp(.75rem, 2vw, 1.15rem);
-      border-top: 1px solid #d3dbcf;
-    }
-    h2 { margin: 0; font-size: clamp(1.2rem, 3vw, 1.55rem); line-height: 1.4; }
-    nav { display: flex; flex-wrap: wrap; gap: .65rem; }
-    a {
-      display: inline-flex;
-      align-items: center;
-      gap: .65rem;
-      min-height: 44px;
-      padding: .55rem .85rem;
-      border: 1px solid #506f5d;
-      border-radius: .35rem;
-      color: #254839;
-      text-decoration: none;
-      font-weight: 650;
-    }
-    a.model { background: #254839; color: #fffdf5; }
-    a.edit { border-style: dashed; border-color: #8a5d34; color: #78431c; }
-    a.edit:hover { background: #f2e5d6; }
-    a:hover { background: #dce7db; }
-    a.model:hover { background: #396451; }
-    :is(a, button, summary, input):focus-visible { outline: 3px solid #886347; outline-offset: 3px; }
-    #database-publisher {
-      margin-top: 1.5rem;
-      border: 1px solid #b8c3b6;
-      border-radius: .75rem;
-      background: #fffdf6;
-    }
-    #database-publisher summary {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      min-height: 3.25rem;
-      padding: .75rem clamp(1rem, 3vw, 1.5rem);
-      border-radius: inherit;
-      list-style: none;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    #database-publisher summary::-webkit-details-marker { display: none; }
-    #database-publisher summary:hover { background: #edf1e7; }
-    #database-publisher summary::after {
-      content: "";
-      width: .48rem;
-      height: .48rem;
-      margin-right: .15rem;
-      border: solid #42604f;
-      border-width: 0 2px 2px 0;
-      transform: rotate(45deg);
-    }
-    #database-publisher[open] summary::after { transform: rotate(225deg); }
-    #publish-database {
-      padding: clamp(1rem, 3vw, 1.5rem);
-      border-top: 1px solid #d3dbcf;
-    }
-    #draft-status {
-      margin: 0 0 1.25rem;
-      padding: .65rem .85rem;
-      border-left: 2px solid #74917e;
-      background: #edf1e7;
-      line-height: 1.55;
-    }
-    .publish-fields {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1rem;
-    }
-    .publish-field { display: grid; align-content: start; gap: .4rem; font-weight: 650; }
-    .publish-field small, .publish-help { color: #536759; font-size: .86rem; line-height: 1.55; font-weight: 400; }
-    .optional { color: #536759; font-size: .8rem; font-weight: 400; }
-    .publish-field input {
-      width: 100%;
-      min-width: 0;
-      min-height: 2.75rem;
-      padding: .45rem .65rem;
-      border: 1px solid #a3b2a3;
-      border-radius: .4rem;
-      background: #fcfbf5;
-      color: inherit;
-      font: inherit;
-      font-weight: 400;
-    }
-    .publish-field input::file-selector-button {
-      margin-right: .6rem;
-      padding: .3rem .55rem;
-      border: 0;
-      border-radius: .25rem;
-      background: #e6ede2;
-      color: #254839;
-      font: inherit;
-      cursor: pointer;
-    }
-    .publish-help { margin: 1rem 0; }
-    .publish-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
-    .publish-actions button {
-      min-height: 44px;
-      padding: .55rem .85rem;
-      border: 1px solid #254839;
-      border-radius: .4rem;
-      background: #254839;
-      color: #fffdf5;
-      font: inherit;
-      font-weight: 650;
-      cursor: pointer;
-    }
-    .publish-actions button:hover:not(:disabled) { background: #396451; }
-    .publish-actions button:disabled { border-color: #d3dbcf; background: #e8ede3; color: #536759; cursor: default; }
-    .publish-actions #discard-draft:not(:disabled) { background: transparent; color: #254839; }
-    #publish-result { margin: .85rem 0 0; line-height: 1.55; }
-    #publish-result:empty { display: none; }
-    @media (max-width: 560px) { .publish-fields { grid-template-columns: 1fr; } }
+/* 首页：门店列表与数据库发布面板（设计 token 与元素基线见 base.css） */
+
+/* —— 门店列表 —— */
+.stores {
+  display: grid;
+  gap: var(--sp-4);
+  margin-block-start: var(--sp-5);
+}
+
+/* 门店卡：缩略图在左、信息在右的行式布局。
+   不做整宽大图——16:10 的预览图铺满 1000px 宽会有 600px 高，一张店就占满屏，
+   而且必须裁切才放得下。 */
+.stores article {
+  display: grid;
+  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+  align-items: stretch;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+  transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+@media (max-width: 46rem) {
+  .stores article { grid-template-columns: 1fr; }
+}
+.stores article:hover { box-shadow: var(--shadow-2); border-color: var(--line-strong); }
+
+/* 门店卡片的静态缩略图（预生成 WebP），点图直接进模型页。 */
+.store-thumb {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 9rem;
+  aspect-ratio: 16 / 10;
+  background: var(--surface-muted);
+  border-inline-end: 1px solid var(--line);
+  overflow: hidden;
+}
+@media (max-width: 46rem) {
+  .store-thumb { border-inline-end: 0; border-block-end: 1px solid var(--line); }
+}
+.store-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--dur) var(--ease);
+}
+.stores article:hover .store-thumb img { transform: scale(1.02); }
+.store-thumb-empty {
+  display: grid;
+  place-items: center;
+  block-size: 100%;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.store-details {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-3);
+  padding: var(--sp-4) clamp(var(--sp-3), 2vw, var(--sp-5));
+}
+.store-details h2 { font-size: clamp(1.15rem, 2.4vw, 1.45rem); }
+.store-details nav { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+
+/* 三个入口统一成同一套按钮外观，只用强调级别区分 */
+.store-details nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  min-height: 40px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--brand);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.store-details nav a:hover { background: var(--brand-soft); border-color: var(--brand); }
+.store-details nav a.model {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+.store-details nav a.model:hover { background: #1d3d31; border-color: #1d3d31; }
+.store-details nav a.edit {
+  border-style: dashed;
+  border-color: var(--clay);
+  color: var(--clay);
+}
+.store-details nav a.edit:hover { background: var(--clay-soft); }
+
+/* —— 数据提示 —— */
+.alert {
+  margin-block-end: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-inline-start: 3px solid var(--clay);
+  border-radius: var(--r-sm);
+  background: var(--clay-soft);
+  color: #7a3529;
+}
+
+/* —— 发布面板 —— */
+#database-publisher {
+  margin-block-start: var(--sp-6);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+#database-publisher summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-height: 3.25rem;
+  padding: var(--sp-3) clamp(var(--sp-4), 3vw, var(--sp-5));
+  border-radius: inherit;
+  list-style: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+#database-publisher summary::-webkit-details-marker { display: none; }
+#database-publisher summary:hover { background: var(--brand-soft); }
+#database-publisher summary::after {
+  content: "";
+  inline-size: .48rem;
+  block-size: .48rem;
+  margin-inline-end: .15rem;
+  border: solid var(--brand);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform var(--dur) var(--ease);
+}
+#database-publisher[open] summary::after { transform: rotate(225deg); }
+
+#publish-database {
+  padding: clamp(var(--sp-4), 3vw, var(--sp-5));
+  border-block-start: 1px solid var(--line);
+}
+#draft-status {
+  margin-block-end: var(--sp-5);
+  padding: var(--sp-3) var(--sp-4);
+  border-inline-start: 3px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--paper-deep);
+  color: var(--ink-2);
+}
+.publish-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+.publish-field {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-2);
+  font-weight: 600;
+}
+.publish-field small,
+.publish-help { color: var(--ink-2); font-size: var(--fs-sm); font-weight: 400; }
+.optional { color: var(--ink-3); font-size: var(--fs-xs); font-weight: 400; }
+.publish-field input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-height: 2.75rem;
+  font-weight: 400;
+}
+.publish-field input::file-selector-button {
+  margin-inline-end: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font: inherit;
+  cursor: pointer;
+}
+.publish-help { margin-block: var(--sp-4); }
+.publish-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.publish-actions button { min-height: 42px; }
+.publish-actions button[type="submit"] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+.publish-actions button[type="submit"]:hover:not(:disabled) { background: #1d3d31; }
+.publish-actions button:disabled {
+  background: var(--surface-muted);
+  border-color: var(--line);
+  color: var(--ink-3);
+}
+.publish-actions #discard-draft:not(:disabled) {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+#publish-result { margin-block-start: var(--sp-3); color: var(--ink-2); }
+#publish-result:empty { display: none; }
+
+@media (max-width: 560px) {
+  .publish-fields { grid-template-columns: 1fr; }
+  .store-details nav a { flex: 1 1 auto; justify-content: center; }
+}

@@ -70,12 +70,17 @@ function Home() {
   }
 
   return (
-  <main>
-    {error && <p role="alert">无法读取 SQLite 数据。请通过网站地址打开页面并刷新重试。</p>}
-    <header>
-      <span className="brand">长沙特产店</span>
+  <main className="page">
+    {error && <p className="alert" role="alert">无法读取 SQLite 数据。请通过网站地址打开页面并刷新重试。</p>}
+    <header className="page-header">
+      <span className="brand-mark">长沙特产店</span>
       <h1>门店设计</h1>
-      <p><a href="?page=catalog">门店组件库 <span aria-hidden="true">→</span></a> <a href="?page=products">产品组件库 <span aria-hidden="true">→</span></a></p>
+      <p className="lede">按门店查看平面图、完整 3D 模型，或进入布局编辑调整摆位。</p>
+      <nav className="crumbs" aria-label="资料库">
+        <a href="?page=catalog">门店组件库 <span aria-hidden="true">→</span></a>
+        <span className="sep" aria-hidden="true">·</span>
+        <a href="?page=products">产品组件库 <span aria-hidden="true">→</span></a>
+      </nav>
     </header>
     <section className="stores" aria-label="门店列表">
       {stores.map(({name, file}, index) => {

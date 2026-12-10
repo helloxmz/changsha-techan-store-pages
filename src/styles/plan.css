@@ -1,34 +1,101 @@
-/* 平面图页 */
-*{box-sizing:border-box}body{margin:0;background:#eef0e9;color:#203b31;font:16px/1.65 system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:28px}h1,h2,p{margin:0}h1{font-size:clamp(25px,4vw,38px)}header p{color:#52665e}.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:18px}.canvas,aside{background:#fcfcf7;border:1px solid #d8ded4;border-radius:14px;padding:16px}.controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}label{white-space:nowrap}input{accent-color:#315b4e}.sheet{position:relative;max-width:1040px;margin:auto}.sheet svg,.sheet img{display:block;width:100%;height:auto}.sheet img[hidden]{display:none}.sheet img{position:absolute;inset:21.7450% auto auto 0;width:61.3153%;pointer-events:none}.hide-labels #base-plan text,.hide-labels #key-markers,.hide-labels .component-name{visibility:hidden}
-.hide-labels #original{width:100%}.hide-labels #info-panel{display:none}.layout:has(.hide-labels) aside{display:none}
-#hotspots :is(rect,polygon){fill:transparent;stroke:transparent;stroke-width:3;cursor:help}
-#hotspots :is(rect,polygon):hover,#hotspots :is(rect,polygon):focus{stroke:#357264;fill:#35726422}
-#component-tip strong,#component-tip span{display:block}#component-tip .size{font-size:18px;font-weight:700;color:#ffe6aa}#component-tip{position:fixed;z-index:5;max-width:min(270px,90vw);background:#17382e;color:white;padding:9px 12px;border-radius:6px;pointer-events:none;font-size:14px}
-aside{align-self:start}li{padding-bottom:8px}ul{padding-left:20px}aside p{font-size:14px;color:#53655b}@media(max-width:1040px){main{padding:12px}.layout{grid-template-columns:1fr}aside{grid-row:1}}
-header .home-link{display:inline-flex;align-items:center;min-height:44px;margin-block-end:.65rem;padding:.35rem .75rem;border:1px solid #879d8e;border-radius:.4rem;background:#f8f9f3;color:#234638;font-weight:650;text-decoration:none}
-header .home-link:hover{background:#dce7dc}
-header .home-link:focus-visible{outline:3px solid #506e5d;outline-offset:3px}
-main{max-width:none;padding:clamp(8px,1.4vw,20px)}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
-h1{font-size:clamp(18px,2vw,25px);line-height:1.25}
-header p{font-size:13px}
-header .home-link{min-height:32px;margin:0;padding:2px 8px;font-size:13px}
-.layout{gap:10px;margin-top:8px}
-.canvas{padding:clamp(4px,.65vw,10px);border-radius:10px}
-.controls{gap:2px 10px;margin-bottom:5px;font-size:13px}
-.controls label{display:inline-flex;min-height:28px;align-items:center;gap:3px}
-.controls input{margin:0}
-.controls input[type=range]{width:clamp(64px,10vw,126px)}
-.sheet{max-width:none}
-@media(max-width:1040px){aside{grid-row:auto}}
+/* 平面图页：版式外框与控件（基线见 base.css） */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+  margin-block-start: var(--sp-3);
+}
+@media (min-width: 1041px) and (min-height: 700px) {
+  /* 桌面宽屏：图纸在左、说明在右，避免说明堆在图下面把图挤短 */
+  .layout { grid-template-columns: minmax(0, 1fr) 20rem; }
+}
+
+.canvas,
+aside {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: clamp(var(--sp-1), .8vw, var(--sp-2));
+}
+aside { padding: var(--sp-4); align-self: start; }
+aside p { font-size: var(--fs-sm); color: var(--ink-2); }
+aside li { padding-block-end: var(--sp-1); }
+aside ul { padding-inline-start: 1.2rem; margin-block: var(--sp-2); }
+
+/* —— 控件条 —— */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  margin-block-end: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+.controls label {
+  display: inline-flex;
+  min-block-size: 30px;
+  align-items: center;
+  gap: var(--sp-1);
+  white-space: nowrap;
+  font-weight: 400;
+}
+.controls input { margin: 0; }
+.controls input[type=range] { inline-size: clamp(64px, 10vw, 126px); }
+.controls [role="group"] { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+
+/* —— 图纸 —— */
+.sheet { position: relative; max-inline-size: none; margin: auto; }
+.sheet svg,
+.sheet img { display: block; inline-size: 100%; block-size: auto; }
+.sheet img[hidden] { display: none; }
+.sheet img {
+  position: absolute;
+  inset: 21.745% auto auto 0;
+  inline-size: 61.3153%;
+  pointer-events: none;
+}
+
+/* 图层开关：隐藏对应的图纸元素 */
+.hide-labels #base-plan text,
+.hide-labels #key-markers,
+.hide-labels .component-name { visibility: hidden; }
+.hide-labels #original { inline-size: 100%; }
+.hide-labels #info-panel { display: none; }
+.hide-labels #ceiling-layer { display: none; }
+.layout:has(.hide-labels) aside { display: none; }
+
+/* 构件热区：hover/focus 时描边 */
+#hotspots :is(rect, polygon) {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 3;
+  cursor: help;
+}
+#hotspots :is(rect, polygon):hover,
+#hotspots :is(rect, polygon):focus { stroke: #357264; fill: #35726422; }
+
+/* 构件浮动提示 */
+#component-tip {
+  position: fixed;
+  z-index: 5;
+  max-inline-size: min(270px, 90vw);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  pointer-events: none;
+}
+#component-tip strong,
+#component-tip span { display: block; }
+#component-tip .size { font-size: 1rem; font-weight: 700; color: #ffe6aa; }
 
 /* 平面图标注字号是 16–21 个 SVG 单位，SVG 宽 2068。压到手机宽度（约 374px）后
    标注只有 3.6px，等于不可读。手机上改为保持桌面尺度横向滑动：
    1040px 时标注约 10px，与桌面一致。 */
-.plan-scroll-hint{display:none;margin:0 0 6px;font-size:12px;color:#53655b}
-@media(max-width:40rem){
-  .canvas{overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
-  .sheet{min-width:64rem}
-  .plan-scroll-hint{display:block}
-  .controls label{min-height:40px}
+.plan-scroll-hint { display: none; margin-block: 0 var(--sp-1); font-size: var(--fs-xs); color: var(--ink-2); }
+@media (max-width: 40rem) {
+  .layout { gap: var(--sp-2); margin-block-start: var(--sp-2); }
+  .canvas { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .sheet { min-inline-size: 64rem; }
+  .plan-scroll-hint { display: block; }
+  .controls label { min-block-size: 40px; }
 }

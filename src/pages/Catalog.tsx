@@ -51,11 +51,13 @@ function Catalog() {
   }
 
   return <>
-    <main>
-      <header>
-        <nav aria-label="组件库导航"><a href="?page=home">← 返回门店首页</a></nav>
+    <main className="page">
+      <header className="page-header">
+        <nav className="crumbs" aria-label="组件库导航">
+          <a href="?page=home"><span aria-hidden="true">←</span> 返回门店首页</a>
+        </nav>
         <h1>门店组件库</h1>
-        <p>点击卡片查看详情：详情弹窗里可以拖动旋转 3D、调整配色。列表不加载 3D 模型。</p>
+        <p className="lede">点击卡片查看详情：详情弹窗里可以拖动旋转 3D、调整配色。列表不加载 3D 模型。</p>
       </header>
       <div className="filters">
         <label>搜索组件<input id="search" type="search" placeholder="名称、组件 ID 或门店"

@@ -137,6 +137,24 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 `planDrawing` 里岛台净距、小仓库图形等都按「构件是否存在」逐条判断：新店没有 `08`/`07`/`02`/`06`/`09A`/`storage` 时跳过对应标注，不会报错。
 
+## 设计系统（所有页面共用）
+
+**先改 token，再改页面。** 以前五个页面各写一套 `body / main / h1 / button`，绿和米色有四种取值（#254b3c / #315b4e / #20382e / #203b31），所以"看着像一个站、又不像一套设计"。现在收敛到 `src/styles/base.css`。
+
+| 文件 | 职责 |
+| --- | --- |
+| `src/styles/base.css` | **唯一的全局层**：token、重置、排版、按钮/表单/卡片/弹窗/标签的基线、`.page*` 与 `.page-header*` 骨架、`prefers-reduced-motion` |
+| `src/styles/{home,catalog,products,model-page,plan,editor}.css` | 只放各页版式（网格、画布、图纸、编辑面板），**不再写 body/main/h1/button 这类全局规则** |
+
+- 加载顺序：`src/App.ts` 第一行 `import './styles/base.css'`，页面样式随后按需加载，保证 token 先就位。
+- 风格方向：**纸感编辑风**。暖纸底 `--paper`、墨绿 `--brand`、陶土红 `--clay` 点缀；标题用 `--font-serif`（Songti SC / Source Han Serif，本地字体、零下载），正文 `--font-sans`。不要为此引入网络字体。
+- 版心：内容页 `.page`（`--measure: 74rem`）、工具页 `.page page--wide`、3D 舞台 `.page page--wide page--stage`（`min-height:100svh` + flex，让视口吃掉整屏高度）。
+- 头部只有两种形态：内容页 `.page-header`（品牌字 + h1 + `.lede` + `.crumbs`）、工具页 `.page-header.page-header--compact`（`.crumbs` 独占一行，h1 与 `.lede` 同排）。返回/切换入口一律用 `.crumbs`，不要再各写 `.home-link`。
+- 按钮：基础样式就是全局 `button`（所以命令式与 React 生成的按钮自动一致）；选中/按下用 `button[aria-pressed="true"]` 或 `.btn--primary`（实心墨绿）；危险操作用 `.btn--danger`。**不要给单个页面另起一套按钮配色。**
+- 间距用 8pt 节奏（`--sp-1..8`），圆角 `--r-sm/md/lg`，抬升 `--shadow-1..3`；颜色一律 `var(--…)`，页面 CSS 里不写十六进制。
+- 无障碍：全局 `:focus-visible` 焦点环（2px `--focus`）；触控按钮 ≥36px（手机端 ≥40px）；`prefers-reduced-motion` 下关掉动画。
+- 回归：第 8 套断言各页头部/.filters/卡片/缩略图存在；改版式后必须跑。**第 9 套截图哈希包含页面外壳，改版式一定会变**，需要在文件头记录"哪次改版、为什么变"，并附第 10 套（纯画布）作为"渲染没变"的证据——本次 `50e260c2 → 6abc5a7a`，第 10 套仍为 `6e164d42`。
+
 ## 数据归属（长期约定）
 
 **业务数据一律进 SQLite，不写在 JS 里。** 新增任何"会被修改、会随门店变化、需要发布"的内容，先建表再写代码，不要在源文件里加数组或常量表。

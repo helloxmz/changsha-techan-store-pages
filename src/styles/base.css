@@ -1,0 +1,337 @@
+/* ============================================================================
+   设计系统基线：所有页面共用。
+   ----------------------------------------------------------------------------
+   之前五个页面各写一套 body / main / h1 / button，绿和米色有四种取值
+   （#254b3c / #315b4e / #20382e / #203b31 …），所以页与页之间"看着像同一个站，
+   又不像同一套设计"。这里收敛成一份 token + 元素基线，页面 CSS 只保留自己的版式。
+
+   风格方向：长沙本地特产店的「纸感编辑风」——暖纸底、墨绿字、陶土红点缀，
+   标题用宋体（有地方志/招牌的味道），正文用无衬线保证小字可读。
+   不引入网络字体：中文衬线用系统自带的 Songti / Source Han Serif，零下载成本。
+   ========================================================================= */
+
+:root {
+  color-scheme: light;
+
+  /* —— 色板 —— */
+  --paper: #f7f5ec;          /* 页面底色：暖纸 */
+  --paper-deep: #eeece0;     /* 分区底色 */
+  --surface: #fffdf6;        /* 卡片面 */
+  --surface-muted: #f3f4eb;  /* 弱面：预览块、禁用态 */
+  --ink: #1d332a;            /* 主文字 */
+  --ink-2: #4f6157;          /* 次要文字 */
+  --ink-3: #7b8b80;          /* 三级文字 / 占位 */
+  --line: #c3ccbe;           /* 常规描边 */
+  --line-strong: #8b9c8d;    /* 强调描边 */
+  --brand: #254b3c;          /* 墨绿：主按钮、选中 */
+  --brand-soft: #e3ebdd;     /* 墨绿浅底：hover */
+  --brand-ink: #f4f7ee;      /* 墨绿上的文字 */
+  --clay: #a45144;           /* 陶土红：强调、警示性操作 */
+  --clay-soft: #f6e7e2;
+  --focus: #2f6a54;          /* 焦点环 */
+
+  /* —— 字号 —— */
+  --fs-display: clamp(2rem, 5vw, 3.25rem);
+  --fs-h1: clamp(1.75rem, 3.6vw, 2.75rem);
+  --fs-h2: clamp(1.15rem, 1.6vw, 1.4rem);
+  --fs-body: 1rem;
+  --fs-sm: .875rem;
+  --fs-xs: .78rem;
+
+  /* —— 间距：8pt 节奏 —— */
+  --sp-1: .25rem;
+  --sp-2: .5rem;
+  --sp-3: .75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.5rem;
+  --sp-6: 2rem;
+  --sp-7: 3rem;
+  --sp-8: 4rem;
+
+  /* —— 圆角 —— */
+  --r-sm: .35rem;
+  --r-md: .55rem;
+  --r-lg: .9rem;
+
+  /* —— 抬升 —— */
+  --shadow-1: 0 1px 2px rgba(29, 51, 42, .06);
+  --shadow-2: 0 6px 18px rgba(29, 51, 42, .10);
+  --shadow-3: 0 18px 44px rgba(29, 51, 42, .16);
+
+  /* —— 动效 —— */
+  --ease: cubic-bezier(.2, .7, .3, 1);
+  --dur-fast: 120ms;
+  --dur: 180ms;
+
+  /* —— 字体 —— */
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC", "SimSun", serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+  /* —— 版心 —— */
+  --measure: 74rem;      /* 内容页最大宽度 */
+  --gutter: clamp(1rem, 4vw, 3rem);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--fs-body)/1.6 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* —— 版式 —— */
+h1, h2, h3 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  letter-spacing: .01em;
+  line-height: 1.2;
+  margin: 0;
+  text-wrap: balance;
+}
+h1 { font-size: var(--fs-h1); }
+h2 { font-size: var(--fs-h2); }
+p { margin: 0; }
+small { font-size: var(--fs-xs); color: var(--ink-2); }
+
+a {
+  color: var(--brand);
+  text-decoration-color: color-mix(in oklab, var(--brand) 40%, transparent);
+  text-underline-offset: .25em;
+}
+a:hover { text-decoration-color: currentColor; }
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+code, kbd { font-family: var(--font-mono); font-size: .92em; }
+
+/* —— 页面骨架 —— */
+.page {
+  max-width: var(--measure);
+  margin-inline: auto;
+  padding: var(--sp-6) var(--gutter) var(--sp-8);
+}
+.page--wide { max-width: none; padding: var(--sp-4) clamp(.5rem, 1.4vw, 1.25rem) var(--sp-6); }
+.page--flush { max-width: none; padding: 0; }
+/* 舞台页（3D 模型）：让视口吃掉剩余高度，别在底部留一大片空白 */
+.page--stage {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  padding-block-end: var(--sp-3);
+}
+.page--stage .workspace { flex: 1 1 auto; min-height: 0; }
+
+.page-header {
+  display: grid;
+  gap: var(--sp-2);
+  padding-block-end: var(--sp-5);
+  border-block-end: 1px solid var(--line);
+}
+.page-header h1 { margin-block: var(--sp-1) 0; }
+.page-header .lede { color: var(--ink-2); max-width: 62ch; }
+
+/* 面包屑：统一的返回/切换入口，替代各页各写一套的 .home-link */
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.crumbs a {
+  display: inline-flex;
+  align-items: center;
+  gap: .3em;
+  min-height: 32px;
+  padding: 0 .1em;
+  color: var(--brand);
+  font-weight: 560;
+  text-decoration: none;
+}
+.crumbs a:hover { text-decoration: underline; text-underline-offset: .25em; }
+.crumbs .sep { color: var(--ink-3); }
+.brand-mark {
+  font-family: var(--font-serif);
+  font-size: var(--fs-sm);
+  letter-spacing: .16em;
+  color: var(--ink-3);
+}
+
+/* 模型/平面图这类工具页：头部更紧凑，给画布让出高度 */
+.page-header--compact {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  padding-block-end: var(--sp-3);
+}
+.page-header--compact .crumbs { grid-column: 1 / -1; }
+.page-header--compact h1 { grid-column: 1; }
+.page-header--compact .lede { grid-column: 2; justify-self: start; }
+.page-header--compact h1 { font-size: clamp(1.05rem, 1.5vw, 1.3rem); }
+.page-header--compact .lede { font-size: var(--fs-sm); }
+
+/* —— 按钮 —— */
+button,
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4em;
+  min-height: 36px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+button:hover,
+.btn:hover { background: var(--brand-soft); border-color: var(--brand); }
+button:active,
+.btn:active { box-shadow: var(--shadow-1); }
+button:disabled,
+.btn:disabled,
+[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+button:disabled:hover { background: var(--surface); border-color: var(--line-strong); }
+
+/* 按下/选中态：所有页面用同一种"实心墨绿"表达，不再各写一个颜色 */
+button[aria-pressed="true"],
+.btn[aria-pressed="true"],
+.btn--primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+button[aria-pressed="true"]:hover,
+.btn--primary:hover { background: #1d3d31; border-color: #1d3d31; color: var(--brand-ink); }
+
+.btn--ghost { background: transparent; }
+.btn--danger { border-color: var(--clay); color: var(--clay); }
+.btn--danger:hover { background: var(--clay-soft); border-color: var(--clay); }
+.btn--sm { min-height: 30px; padding: var(--sp-1) var(--sp-2); font-size: var(--fs-sm); }
+
+/* —— 表单 —— */
+input, select, textarea {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: var(--sp-2) var(--sp-3);
+  min-height: 36px;
+  accent-color: var(--brand);
+}
+input::placeholder { color: var(--ink-3); }
+input[type="checkbox"], input[type="radio"] { min-height: 0; padding: 0; }
+label { display: inline-flex; align-items: center; gap: var(--sp-2); }
+fieldset { border: 0; margin: 0; padding: 0; }
+legend { padding: 0; font-size: var(--fs-sm); color: var(--ink-2); font-weight: 560; }
+
+/* —— 卡片与分区 —— */
+.card,
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-1);
+}
+.panel { padding: var(--sp-4); }
+.section-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-block: var(--sp-6) var(--sp-3);
+  font-family: var(--font-serif);
+  font-size: var(--fs-h2);
+}
+.section-title .spec { font-family: var(--font-sans); }
+
+/* —— 标签/规格小字 —— */
+.spec {
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .3em;
+  padding: .1rem .45rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+}
+
+/* —— 浮动提示 —— */
+.toast,
+#tip,
+#component-tip {
+  background: var(--ink);
+  color: #f7f8f2;
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-2);
+}
+
+/* —— 弹窗 —— */
+dialog {
+  width: min(60rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-3);
+}
+dialog::backdrop { background: rgba(22, 40, 32, .45); }
+.dialog-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-block-end: 1px solid var(--line);
+  background: var(--surface-muted);
+}
+.dialog-header h2 { font-size: var(--fs-h2); }
+.dialog-header p { margin: var(--sp-1) 0 0; }
+/* 弹窗本体不留内边距：头部通栏，其余直接子元素自己带左右留白。 */
+dialog > *:not(.dialog-header) { padding-inline: var(--sp-4); }
+dialog > *:last-child { padding-block-end: var(--sp-4); }
+
+/* 列表页的筛选条布局在 catalog.css：两个列表页共用同一套。 */
+
+/* —— 空态/加载态文字 —— */
+.status { color: var(--ink-2); font-size: var(--fs-sm); }
+
+/* —— 减少动效 —— */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+}

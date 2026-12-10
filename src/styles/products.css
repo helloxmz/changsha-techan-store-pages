@@ -1,33 +1,56 @@
-.product-detail { margin-top: .75rem; }
-.preview-tools { display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
+/* 产品库：3D 详情视口与商品信息（基线见 base.css，卡片见 catalog.css） */
+
+.product-detail { display: grid; gap: var(--sp-3); }
+.preview-tools {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+
 .product-viewport {
-  margin-block: .75rem;
-  height: min(52vh, 23rem);
-  min-height: 10rem;
-  background: #ebe9df;
-  border-radius: .4rem;
+  position: relative;
+  block-size: min(52vh, 23rem);
+  min-block-size: 10rem;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
   overflow: hidden;
 }
-.product-viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.product-viewport canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  touch-action: none;
+  cursor: grab;
+}
 .product-viewport canvas:active { cursor: grabbing; }
 
-.product-meta { margin-top: .25rem; }
-.product-card { background: #fffdf6; border: 1px solid #aab6a9; border-radius: .45rem; }
-.product-name { min-height: 44px; padding: 0; border: 0; font-size: 1rem; text-align: left; }
-.product-name:hover { background: transparent; text-decoration: underline; text-underline-offset: .2em; }
-.card-model .product-viewport { position: absolute; inset: 0; height: auto; min-height: 0; margin: 0; border-radius: 0; }
+.product-meta { color: var(--ink-2); font-size: var(--fs-sm); }
+/* 卡片内的紧凑视口：铺满预览区 */
+.card-model .product-viewport {
+  position: absolute;
+  inset: 0;
+  block-size: auto;
+  min-block-size: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
 .card-model-status { z-index: 1; pointer-events: none; text-align: center; }
 
 /* 缩略图生成模式：?page=products&product-preview=<id>，只留画布，满屏。 */
 .product-preview body { margin: 0; overflow: hidden; }
 .product-preview-only { position: fixed; inset: 0; }
-.product-preview-only > p[role="status"] { padding: 1rem; }
+.product-preview-only > p[role="status"] { padding: var(--sp-4); }
 /* .product-viewport 平时是固定高度的卡片区，这里要铺满视口，否则截图会留白边。 */
 .product-preview .product-viewport {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  inline-size: 100%;
+  block-size: 100%;
   margin: 0;
   border: 0;
   border-radius: 0;

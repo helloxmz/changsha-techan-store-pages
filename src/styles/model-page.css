@@ -1,89 +1,180 @@
-/* 3D 模型页：工具栏、视口与状态栏（编辑面板见 editor.css） */
-*{box-sizing:border-box}body{margin:0;color:#203b31;background:#eaece4;font:16px/1.6 system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:clamp(14px,3vw,42px)}h1,p{margin:0}h1{font-size:clamp(23px,4vw,39px);line-height:1.25}header p{color:#50655b;margin-top:7px}.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px 14px;margin:18px 0 9px}button{font:inherit;padding:5px 13px;background:#fbfcf7;color:inherit;border:1px solid #aab9ad;border-radius:7px;cursor:pointer}button[aria-pressed=true]{background:#254b3c;color:white}input{accent-color:#254b3c}label{white-space:nowrap}a{color:#245541}#viewport{position:relative;overflow:hidden;background:#f6f6ee;border:1px solid #c6d0c1;border-radius:15px;height:clamp(450px,68vh,850px)}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#tip{position:absolute;bottom:13px;left:13px;max-width:min(460px,calc(100% - 26px));padding:8px 12px;background:#173c31;color:white;border-radius:8px;pointer-events:none}#status{margin-top:9px;font-size:14px;color:#4b6156}.error{padding:20px}
+/* 3D 模型页：工具栏、视口与状态栏（编辑面板见 editor.css，基线见 base.css） */
 
-#finish-palette{font:inherit;min-height:44px;padding:5px 28px 5px 10px;border:1px solid #aab9ad;border-radius:7px;background:#fbfcf7;color:inherit;max-width:100%}
-#finish-palette:focus-visible{outline:2px solid #254b3c;outline-offset:2px}
-header .home-link{display:inline-flex;align-items:center;min-height:44px;margin-block-end:.65rem;padding:.35rem .75rem;border:1px solid #879d8e;border-radius:.4rem;background:#f8f9f3;color:#234638;font-weight:650;text-decoration:none}
-header .home-link:hover{background:#dce7dc}
-header .home-link:focus-visible{outline:3px solid #506e5d;outline-offset:3px}
-main{max-width:none;padding:clamp(8px,1.4vw,20px)}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
-h1{font-size:clamp(18px,2vw,25px)}
-header p{margin:0;font-size:13px}
-header .home-link{min-height:32px;margin:0;padding:2px 8px;font-size:13px}
-main{min-height:100svh;display:flex;flex-direction:column}
-.model-tools{display:grid;gap:4px;margin:5px 0 7px}
-/* 控制条桌面常驻；手机上收进一个折叠按钮，默认收起，把屏幕让给模型。
-   折叠按钮只在窄屏出现，宽屏连按钮都不渲染在视觉里。 */
-.model-tools-toggle{display:none}
-.model-tools-body{display:grid;gap:4px;min-width:0}
-.toolbar,.toolbar-group{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;font-size:13px}
-.toolbar{margin:0;min-height:28px}
-.toolbar button,#finish-palette,.file-action{min-height:28px;padding:1px 7px;border-radius:5px}
-#finish-palette{padding-inline-end:20px;max-width:min(100%,14rem)}
-.toolbar label{display:inline-flex;align-items:center;gap:4px;min-height:26px}
-.toolbar input{margin:0}
-.toolbar output:empty,.toolbar [role="status"]:empty{display:none}
-.palette-tools{border-inline-start:1px solid #aab9ad;padding-inline-start:8px}
-.file-action{position:relative;border:1px solid #aab9ad;background:#fbfcf7;cursor:pointer}
-.file-action input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.file-action:focus-within{outline:2px solid #254b3c;outline-offset:2px}
-.file-action:has(input:disabled){opacity:.6;cursor:default}
+/* —— 工具区 —— */
+.model-tools { margin-block: var(--sp-2) var(--sp-1); }
+.model-tools-toggle { display: none; }
+
+.toolbar,
+.toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-sm);
+}
+.toolbar { margin: 0; min-block-size: 30px; }
+.toolbar button,
+#finish-palette,
+.file-action { min-block-size: 30px; padding: 2px var(--sp-2); border-radius: var(--r-sm); }
+#finish-palette { padding-inline-end: var(--sp-5); max-inline-size: min(100%, 14rem); }
+.toolbar label { display: inline-flex; align-items: center; gap: var(--sp-1); min-block-size: 28px; }
+.toolbar input { margin: 0; }
+.toolbar output:empty,
+.toolbar [role="status"]:empty { display: none; }
+
+/* 配色组与图层组之间用一条细线分隔，替代原来零散的视觉分组 */
+.palette-tools {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--sp-2);
+}
+
+.file-action {
+  position: relative;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  cursor: pointer;
+}
+.file-action input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
+.file-action:has(input:disabled) { opacity: .6; cursor: default; }
+
+/* —— 视口 —— */
+#viewport {
+  position: relative;
+  flex: 1 0 430px;
+  block-size: auto;
+  overflow: hidden;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--paper) 60%, transparent);
+}
 /* canvas 必须绝对定位：它的 width/height 属性（绘制缓冲区）会算进内在尺寸，
    而 #viewport 的高度是内容撑出来的（flex + height:auto），移动端上两者互相
    抬升会形成"模型自己慢慢变大"的反馈环。脱离文档流后这个环就断了。 */
-#viewport canvas{position:absolute;inset:0;width:100%;height:100%}
-#viewport{flex:1 0 430px;height:auto;border-radius:10px}
-#status{font-size:12px;margin-top:5px}
-/* 触屏手势说明：默认隐藏，窄屏（手机）显示，桌面显示鼠标措辞 */
-.hint-touch{display:none}
-@media(max-width:40rem){
-  main{padding:8px}
-  header{gap:2px 8px}
-  header p{font-size:12px}
-  .model-tools{margin:4px 0 6px}
-  /* 手机上所有控制默认收起，首屏只显示模型；点一下才展开整条控制面板 */
-  .model-tools-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:40px;margin:0;padding:6px 12px;border:1px solid #aab9ad;border-radius:7px;background:#fbfcf7;font-size:13px;font-weight:600;cursor:pointer}
-  .model-tools-toggle::after{content:'展开';font-weight:400;font-size:12px;color:#50655b}
-  .model-tools[data-open=true] .model-tools-toggle::after{content:'收起'}
-  .model-tools-toggle:focus-visible{outline:2px solid #254b3c;outline-offset:2px}
-  .model-tools[data-open=false] .model-tools-body{display:none}
-  .model-tools[data-open=true] .model-tools-body{margin-top:4px}
-  /* 主工具条在手机上换行会占掉半屏，改为单行横滑；图层条仍换行 */
-  .toolbar>*{flex:none}
-  .toolbar-secondary{flex-wrap:wrap}
-  /* 图层组要能换行，否则整组按 max-content 撑出屏幕、右侧被裁 */
-  .toolbar-secondary>.toolbar-group{flex:1 1 100%;min-width:0}
-  /* 28px 按钮在手机上点不准，抬到 40px */
-  .toolbar button,#finish-palette,.file-action{min-height:40px;padding:6px 11px}
-  .toolbar label{min-height:40px}
-  #finish-palette{max-width:min(100%,11rem)}
-  .palette-tools{border:0;padding:0}
-  #viewport{flex:1 1 auto;min-height:52svh}
-  #tip{font-size:12px;max-width:calc(100% - 20px)}
-  #status{font-size:12px}
-  /* 桌面措辞（滚轮 / Shift）对触屏无意义 */
-  .hint-pointer{display:none}
-  .hint-touch{display:inline}
-}
-.component-preview body { margin: 0; overflow: hidden; }
-.component-preview main { display:block; padding: 0; max-width: none; }
-/* #viewport 被 .workspace 包裹，隐藏时也要保留 workspace 本身 */
-.component-preview main > :not(.workspace) { display: none; }
-.component-preview .workspace { display: block; min-height: 0; }
-.component-preview #viewport { height: 100dvh; min-height: 0; border: 0; border-radius: 0; }
+#viewport canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; display: block; touch-action: none; cursor: grab; }
+#viewport canvas:active { cursor: grabbing; }
 
-/* 模型加载中的占位：画布在首帧之前是空白的，必须给等待反馈。
-   内容延迟 180ms 淡入——加载很快时不闪一下；慢的时候才出现。 */
-.viewer-loading{position:absolute;inset:0;z-index:2;display:grid;place-items:center;padding:16px;background:#f6f6ee;pointer-events:none}
-.viewer-loading-body{display:grid;justify-items:center;gap:14px;color:#33473c;font-size:15px;font-weight:500;text-align:center;opacity:0;animation:loading-in .28s ease-out .18s forwards}
-.viewer-spinner{width:36px;height:36px;border:3px solid #c6d2c2;border-top-color:#2b5747;border-radius:50%;animation:spinner .9s linear infinite}
-.viewer-loading-text{letter-spacing:.01em}
-.viewer-load-error{position:absolute;inset:0;z-index:2;display:grid;place-items:center;margin:0;padding:24px;background:#f6f6ee;color:#7c3b2c;font-size:15px;line-height:1.6;text-align:center}
-@keyframes spinner{to{transform:rotate(360deg)}}
-@keyframes loading-in{to{opacity:1}}
-@media (prefers-reduced-motion: reduce){
+/* 悬停提示条 */
+#tip {
+  position: absolute;
+  inset-block-end: var(--sp-2);
+  inset-inline-start: var(--sp-2);
+  max-inline-size: min(460px, calc(100% - var(--sp-4)));
+  padding: var(--sp-1) var(--sp-2);
+  pointer-events: none;
+  font-size: var(--fs-sm);
+}
+
+#status { margin-block-start: var(--sp-1); font-size: var(--fs-sm); color: var(--ink-2); }
+.error { padding: var(--sp-4); }
+
+/* 触屏手势说明：默认隐藏，窄屏（手机）显示，桌面显示鼠标措辞 */
+.hint-touch { display: none; }
+
+/* —— 加载/失败占位 —— */
+.viewer-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4);
+  background: var(--surface-muted);
+  pointer-events: none;
+}
+.viewer-loading-body {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-3);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: center;
+  opacity: 0;
+  animation: loading-in .28s ease-out .18s forwards;
+}
+.viewer-spinner {
+  inline-size: 34px;
+  block-size: 34px;
+  border: 3px solid var(--line);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: spinner .9s linear infinite;
+}
+.viewer-loading-text { letter-spacing: .01em; }
+.viewer-load-error {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--sp-5);
+  background: var(--surface-muted);
+  color: #7c3b2c;
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  text-align: center;
+}
+@keyframes spinner { to { transform: rotate(360deg); } }
+@keyframes loading-in { to { opacity: 1; } }
+
+/* —— 组件/门店预览模式：去掉页面外壳，画布满屏 —— */
+.component-preview body { margin: 0; overflow: hidden; }
+.component-preview .page { display: block; padding: 0; max-inline-size: none; }
+/* #viewport 被 .workspace 包裹，隐藏时也要保留 workspace 本身 */
+.component-preview .page > :not(.workspace) { display: none; }
+.component-preview .workspace { display: block; min-block-size: 0; }
+.component-preview #viewport { block-size: 100dvh; min-block-size: 0; border: 0; border-radius: 0; box-shadow: none; }
+
+/* —— 手机 —— */
+@media (max-width: 40rem) {
+  .page--wide { padding: var(--sp-2); }
+  .page-header--compact { gap: 2px var(--sp-2); }
+  .page-header--compact .lede { font-size: var(--fs-xs); }
+  .model-tools { margin-block: var(--sp-1) var(--sp-2); }
+  /* 手机上所有控制默认收起，首屏只显示模型；点一下才展开整条控制面板 */
+  .model-tools-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    inline-size: 100%;
+    min-block-size: 42px;
+    margin: 0;
+    padding: var(--sp-1) var(--sp-3);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .model-tools-toggle::after { content: '展开'; font-weight: 400; font-size: var(--fs-xs); color: var(--ink-2); }
+  .model-tools[data-open=true] .model-tools-toggle::after { content: '收起'; }
+  .model-tools[data-open=false] .model-tools-body { display: none; }
+  .model-tools[data-open=true] .model-tools-body { margin-block-start: var(--sp-1); }
+  /* 主工具条在手机上换行会占掉半屏，改为单行横滑；图层条仍换行 */
+  .toolbar > * { flex: none; }
+  .toolbar-secondary { flex-wrap: wrap; }
+  /* 图层组要能换行，否则整组按 max-content 撑出屏幕、右侧被裁 */
+  .toolbar-secondary > .toolbar-group { flex: 1 1 100%; min-inline-size: 0; }
+  /* 30px 按钮在手机上点不准，抬到 40px */
+  .toolbar button,
+  #finish-palette,
+  .file-action { min-block-size: 40px; padding: var(--sp-1) var(--sp-2); }
+  .toolbar label { min-block-size: 40px; }
+  #finish-palette { max-inline-size: min(100%, 11rem); }
+  .palette-tools { border: 0; padding: 0; }
+  #viewport { flex: 1 1 auto; min-block-size: 52svh; border-radius: var(--r-md); }
+  #tip { font-size: var(--fs-xs); max-inline-size: calc(100% - var(--sp-4)); }
+  /* 桌面措辞（滚轮 / Shift）对触屏无意义 */
+  .hint-pointer { display: none; }
+  .hint-touch { display: inline; }
+}
+
+@media (prefers-reduced-motion: reduce) {
   /* 不用旋转动画：改成不动的环形 + 渐显文字 */
-  .viewer-loading-body{animation:none;opacity:1}
-  .viewer-spinner{animation:none;border-color:#c6d2c2;border-top-color:#2b5747}
+  .viewer-loading-body { animation: none; opacity: 1; }
+  .viewer-spinner { animation: none; border-color: var(--line); border-top-color: var(--brand); }
 }

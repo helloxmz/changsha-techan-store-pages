@@ -5,7 +5,17 @@ import {flushSync} from 'react-dom';
 
 function PlanPage() {
   return (
-<main><header><a className="home-link" href="?page=home"><span aria-hidden="true">←&nbsp;</span>返回门店首页</a><h1>{decodeURIComponent(new URLSearchParams(location.search).get('store') ?? '')}</h1><p>二维平面设计 · V16 摆位底图 <a href={'?page=model&store=' + encodeURIComponent(new URLSearchParams(location.search).get('store') ?? '')}>查看 3D 模型</a></p></header>
+<main className="page page--wide"><header className="page-header page-header--compact">
+<nav className="crumbs" aria-label="门店导航">
+<a href="?page=home"><span aria-hidden="true">←</span> 门店首页</a>
+<span className="sep" aria-hidden="true">·</span>
+<a href={'?page=model&store=' + encodeURIComponent(new URLSearchParams(location.search).get('store') ?? '')}>3D 模型</a>
+<span className="sep" aria-hidden="true">·</span>
+<a href="?page=catalog">组件库</a>
+</nav>
+<h1>{decodeURIComponent(new URLSearchParams(location.search).get('store') ?? '')}</h1>
+<p className="lede">二维平面设计 · V16 摆位底图</p>
+</header>
 <div className="layout"><section className="canvas" aria-label="平面图">
 <div className="controls"><label><input id="dim" type="checkbox" defaultChecked /> 总尺寸</label><span role="group" aria-label="尺寸标注"><label><input type="radio" name="mode" value="fixtures" defaultChecked /> 柜体尺寸</label> <label><input type="radio" name="mode" value="aisles" /> 过道尺寸</label></span><label><input id="names" type="checkbox" defaultChecked /> 显示组件名称</label><label><input id="services-toggle" type="checkbox" defaultChecked /> 插座与监控</label><label><input id="ceiling-layout-toggle" type="checkbox" /> 灯轨与吊牌</label><label>原图叠加 <input id="blend" type="range" min="0" max="100" defaultValue="0" /><output id="percent">0%</output></label></div>
 <p className="plan-scroll-hint">平面图按桌面尺度显示，左右滑动查看；双指可进一步放大。</p>

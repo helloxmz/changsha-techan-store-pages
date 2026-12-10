@@ -1,9 +1,15 @@
 // 截图哈希：模型页 overview 整页 PNG，sha256 前 8 位。
 // 用途：组件化/结构迁移后确认画面逐像素未变（回归全绿也不代表没白屏）。
+//
+// 这个哈希包含页面外壳（头部、工具条、视口高度），所以**改版式就会变**。
+// 基线变更记录：
+//   50e260c2 → 6abc5a7a —— 统一设计系统改版：头部改成"面包屑 + 标题 + 说明"两行、
+//   主区改用 .page--stage 让视口吃掉整屏高度，画布因此比原来高。渲染本身没动：
+//   同期第 10 套（component-preview，无外壳的纯画布）仍是 6e164d42，逐像素未变。
 const PORT = Number(process.env.CDP_PORT ?? 9333);
 const BASE = process.env.BASE_URL ?? 'http://localhost:5199';
 const STORE = process.env.STORE ?? '长沙黄兴广场沃尔玛侧街店';
-const EXPECT = process.env.EXPECT_HASH ?? '50e260c2';
+const EXPECT = process.env.EXPECT_HASH ?? '6abc5a7a';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const {createHash} = await import('node:crypto');
 
