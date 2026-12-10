@@ -31,27 +31,36 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
     svg(parent,'text',{x,y,'text-anchor':'middle',...attributes},content);
   const line = (parent,d,attributes={}) =>
     svg(parent,'path',{d,fill:'none',...attributes});
-  const [rearLeft,rearRight,frontRight,frontLeft,step,streetLeft] = storeData.footprint;
+  // 轮廓约定：前 4 点是矩形，第 5、6 点（step / streetLeft）是可选的 L 形缺口。
+  // 矩形门店没有后两点时退化为 frontLeft，避免对 undefined 取下标。
+  const [rearLeft, rearRight, frontRight, frontLeft] = storeData.footprint;
+  const step = storeData.footprint[4] ?? frontLeft;
+  const streetLeft = storeData.footprint[5] ?? frontLeft;
   const entry = storeData.storefront;
   const shutterY = entry.y+entry.d;
+  // 小仓库是可选结构：没有 storage 构件时跳过相关图形，而不是对 undefined 取属性。
   const storage = fixture('storage');
-  const storageRight = storage.x+storage.w;
-  const storageFront = storage.y+storage.d;
-  const aisleCenter = (storageRight+rearRight[0])/2;
+  const storageRight = storage ? storage.x + storage.w : 0;
+  const storageFront = storage ? storage.y + storage.d : 0;
+  const aisleCenter = storage ? (storageRight + rearRight[0]) / 2 : (rearRight[0] + rearLeft[0]) / 2;
   svg(building,'polygon',{points:points(storeData.footprint),fill:'#fffdf7'});
   svg(building,'rect',{...rect(entry),fill:'#e8ede4'});
-  svg(building,'rect',{...rect(storage),fill:'#e4d5bb'});
+  if (storage) svg(building,'rect',{...rect(storage),fill:'#e4d5bb'});
   line(building,`M${rearLeft}H${rearRight[0]}V${frontRight[1]} M${rearLeft}V${streetLeft[1]}H${step[0]}V${frontLeft[1]}`,
     {stroke:'#233f36','stroke-width':9});
-  line(building,`M${storageRight} ${storage.y}V${storageFront}`,{stroke:'#233f36','stroke-width':storeData.partitionThickness});
-  line(building,`M${storage.x} ${storageFront}H${storageRight}`,{stroke:'#8b7155','stroke-width':5,'stroke-dasharray':'9 5'});
-  line(building,`M${storageRight} ${storeData.rearBoundary}H${rearRight[0]}`,{stroke:'#789082','stroke-width':3,'stroke-dasharray':'13 10'});
+  if (storage) {
+    line(building,`M${storageRight} ${storage.y}V${storageFront}`,{stroke:'#233f36','stroke-width':storeData.partitionThickness});
+    line(building,`M${storage.x} ${storageFront}H${storageRight}`,{stroke:'#8b7155','stroke-width':5,'stroke-dasharray':'9 5'});
+    line(building,`M${storageRight} ${storeData.rearBoundary}H${rearRight[0]}`,{stroke:'#789082','stroke-width':3,'stroke-dasharray':'13 10'});
+  }
   line(building,`M${entry.x} ${entry.y}V${shutterY}H${entry.x+entry.w}V${entry.y}`,
     {stroke:'#31564b','stroke-width':6,'stroke-dasharray':'15 7'});
   caption(markers,entry.x+entry.w/2,shutterY+44,'临街卷帘门 · 净开口待量');
-  caption(markers,storage.x+storage.w/2,storageFront-14,'朝收银台 · 布帘');
-  caption(markers,aisleCenter,storage.y+170,'右侧走廊');
-  caption(markers,aisleCenter,storage.y+210,`约 ${meters(rearRight[0]-storageRight,'x')} m（家具未扣除）`);
+  if (storage) caption(markers,storage.x+storage.w/2,storageFront-14,'朝收银台 · 布帘');
+  if (storage) {
+    caption(markers,aisleCenter,storage.y+170,'右侧走廊');
+    caption(markers,aisleCenter,storage.y+210,`约 ${meters(rearRight[0]-storageRight,'x')} m（家具未扣除）`);
+  }
 
   const tones = {'02':'#dce9e4','04-tray':'#adbab5','05A':'#aac3d8','06A':'#aac3d8',sealer:'#dce9e4','03-vacuum':'#d8e7e1'};
   function itemLabel(item) {
@@ -69,7 +78,8 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
       line(outlines,`M${x+6} ${start}v${d}`,{stroke:'#a45144','stroke-width':4,'stroke-dasharray':'13 8'});
       continue;
     }
-    if (id==='08') {
+    if (id==='08' && storeData.island?.tiers) {
+      // 只有门店配置了 layout.island 才画分层轮廓，否则退化成普通矩形。
       storeData.island.tiers.forEach((_,index) => {
         svg(outlines,'polygon',{points:points(islandTierOutline(item,index)),fill:['#966d48','#b38c62','#c8a67d'][index],
           stroke:'#31564b','stroke-width':4});
@@ -125,8 +135,10 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
   line(wallDisplays,`M${rearRight[0]-8} ${rearRight[1]+23}V${storeData.rearBoundary-21}`,
     {stroke:'#714b37','stroke-width':12,'stroke-dasharray':'30 13'});
   caption(wallDisplays,rearRight[0]-27,rearRight[1]+162,'袋装臭豆腐挂陈',{'text-anchor':'end','font-size':21});
-  line(wallDisplays,`M${storageRight+10} ${storage.y+174}v170`,{stroke:'#254738','stroke-width':5});
-  caption(wallDisplays,storageRight+25,storage.y+165,'长椅上方「长沙」艺术字',{'text-anchor':'start','font-size':19});
+  if (storage) {
+    line(wallDisplays,`M${storageRight+10} ${storage.y+174}v170`,{stroke:'#254738','stroke-width':5});
+    caption(wallDisplays,storageRight+25,storage.y+165,'长椅上方「长沙」艺术字',{'text-anchor':'start','font-size':19});
+  }
 
   const dimensions = element('dimensions');
   const roomWidth = rearRight[0]-rearLeft[0];
@@ -144,13 +156,23 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
     caption(aisles,(x1+x2)/2+(vertical?63:0),(y1+y2)/2+(vertical?0:-10),
       `约 ${meters(Math.abs(vertical?y2-y1:x2-x1),vertical?'y':'x')} m`);
   }
+  // 净距标注按「存在哪些构件」逐条判断：新门店没有同 ID 的构件时跳过，
+  // 而不是对 undefined 取 .x 直接抛错。
   const island = fixture('08'), island07 = fixture('07'), cooler = fixture('02');
-  const aisleY = island.y+island.d/2;
-  clearance(fixture('09A').x+fixture('09A').w,aisleY,island.x,aisleY);
-  clearance(island.x+island.w,aisleY,fixture('06').x,aisleY);
-  clearance(island.x+island.w/2,storeData.rearBoundary,island.x+island.w/2,island.y);
-  clearance(island07.x+island07.w/2,island.y+island.d,island07.x+island07.w/2,island07.y);
-  clearance(island07.x+island07.w/2,island07.y+island07.d,island07.x+island07.w/2,cooler.y);
+  const shelfLeft = fixture('09A'), shelfRight = fixture('06');
+  const clearanceBetween = (ax, ay, bx, by) => {
+    if ([ax, ay, bx, by].every(Number.isFinite)) clearance(ax, ay, bx, by);
+  };
+  if (island) {
+    const aisleY = island.y + island.d / 2;
+    if (shelfLeft) clearanceBetween(shelfLeft.x + shelfLeft.w, aisleY, island.x, aisleY);
+    if (shelfRight) clearanceBetween(island.x + island.w, aisleY, shelfRight.x, aisleY);
+    clearanceBetween(island.x + island.w / 2, storeData.rearBoundary, island.x + island.w / 2, island.y);
+    if (island07) clearanceBetween(island07.x + island07.w / 2, island.y + island.d, island07.x + island07.w / 2, island07.y);
+  }
+  if (island07 && cooler) {
+    clearanceBetween(island07.x + island07.w / 2, island07.y + island07.d, island07.x + island07.w / 2, cooler.y);
+  }
 
   const schedule = element('info-panel');
   caption(schedule,1310,-500,'柜体与点位',{fill:'#183e34','font-size':38,'text-anchor':'start','font-weight':700});

@@ -49,7 +49,17 @@ for suite in 01-drag-and-snap 02-collision-and-undo 03-experience 04-height-and-
   echo "───── $suite"
   CDP_PORT=$CDP_PORT BASE_URL=$BASE_URL STORE=$STORE node tests/regression/open-page.mjs > /dev/null || true
   sleep 1
-  if ! CDP_PORT=$CDP_PORT BASE_URL=$BASE_URL STORE=$STORE node "tests/regression/$suite.mjs"; then
+  # 单套超时看门狗：个别用例（如双指手势）偶发卡在 CDP 事件上，
+  # macOS 没有 timeout，用 sleep + kill 兜底，避免整套回归无限挂起。
+  CDP_PORT=$CDP_PORT BASE_URL=$BASE_URL STORE=$STORE node "tests/regression/$suite.mjs" &
+  SUITE_PID=$!
+  ( sleep "${SUITE_TIMEOUT:-180}"; kill -0 "$SUITE_PID" 2>/dev/null && kill "$SUITE_PID" ) &
+  WATCHDOG_PID=$!
+  wait "$SUITE_PID"
+  SUITE_STATUS=$?
+  kill "$WATCHDOG_PID" 2>/dev/null
+  if [ "$SUITE_STATUS" -ne 0 ]; then
+    echo "（套件退出码 $SUITE_STATUS$( [ "$SUITE_STATUS" -eq 143 ] && echo '，疑似超时被看门狗终止' )）"
     FAILED=1
   fi
 done

@@ -3,7 +3,8 @@
 export function createShopSign({THREE, scene, storeData, X, Z, block, mesh}) {
   const spec = storeData.sign ?? {};
   const pillarColor = spec.pillarColor ?? '#efe5d5';
-  const pillars = spec.pillars ?? [[166, 2144, 30, 54, 3.15], [1058, 2144, 30, 54, 3.15]];
+  // 门头墙垛位置来自 layout.sign.pillars（[x, y, w, d, 高]），不再内置具体门店坐标。
+  const pillars = spec.pillars ?? [];
   const entryWallInfo = spec.pillarInfo ?? '门头两侧米白墙垛，墙垛宽度暂按模型示意。';
   for (const [px, py, pw, pd, ph] of pillars) block(px, py, pw, pd, 0, ph, pillarColor, scene, entryWallInfo);
 

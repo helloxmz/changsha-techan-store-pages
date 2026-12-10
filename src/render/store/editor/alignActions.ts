@@ -4,7 +4,7 @@
 export function createAlignActions({
   THREE, controls, storeData, fixtureGroups, selection, edit, summarize, fixtureSnapshot,
   pushHistory, publishFixtures, requestDraw, setFixtureCenter, setSelectionTint, updateSelection,
-  placeFixtureRaw, isFreeCenter, planBox, rotatedHalf, toWorld, getLastBlocker, moveGroupBy,
+  placeFixtureRaw, isFreeCenter, planBox, rotatedHalf, toWorld, getLastBlocker, moveGroupBy, WALL,
 }) {
   function distributeSelection(axis) {
     const members = [...selection].filter(f => fixtureGroups.has(f) && !f.removed);
@@ -64,12 +64,12 @@ export function createAlignActions({
     const before = fixtureSnapshot();
     const previous = {x: f.x + f.w / 2, y: f.y + f.d / 2};
     const targets = {
-      left: {x: 90 + half.x, y: previous.y},
-      right: {x: 1058 - half.x, y: previous.y},
-      front: {x: previous.x, y: 1982 - half.y},
-      back: {x: previous.x, y: -484 + half.y},
-      center: {x: (90 + 1058) / 2, y: previous.y},
-      middle: {x: previous.x, y: (-484 + 1982) / 2},
+      left: {x: WALL.left + half.x, y: previous.y},
+      right: {x: WALL.right - half.x, y: previous.y},
+      front: {x: previous.x, y: WALL.front - half.y},
+      back: {x: previous.x, y: WALL.back + half.y},
+      center: {x: (WALL.left + WALL.right) / 2, y: previous.y},
+      middle: {x: previous.x, y: (WALL.back + WALL.front) / 2},
     };
     const target = targets[edge];
     if (!target) return false;
@@ -106,10 +106,16 @@ export function createAlignActions({
     };
     let applied = 1;
     if (edge === 'left' || edge === 'right' || edge === 'center') {
-      const targetMin = edge === 'left' ? 90 : edge === 'right' ? 1058 - (bounds.maxX - bounds.minX) : (90 + 1058) / 2 - (bounds.maxX - bounds.minX) / 2;
+      const wallWidth = WALL.right - WALL.left;
+      const targetMin = edge === 'left' ? WALL.left
+        : edge === 'right' ? WALL.right - (bounds.maxX - bounds.minX)
+          : WALL.left + wallWidth / 2 - (bounds.maxX - bounds.minX) / 2;
       applied = moveGroupBy(members, targetMin - bounds.minX, 0);
     } else if (edge === 'front' || edge === 'back' || edge === 'middle') {
-      const targetMin = edge === 'front' ? 1982 - (bounds.maxY - bounds.minY) : edge === 'back' ? -484 : (-484 + 1982) / 2 - (bounds.maxY - bounds.minY) / 2;
+      const wallDepth = WALL.front - WALL.back;
+      const targetMin = edge === 'front' ? WALL.front - (bounds.maxY - bounds.minY)
+        : edge === 'back' ? WALL.back
+          : WALL.back + wallDepth / 2 - (bounds.maxY - bounds.minY) / 2;
       applied = moveGroupBy(members, 0, targetMin - bounds.minY);
     } else if (edge === 'edge-left' || edge === 'edge-right' || edge === 'edge-front' || edge === 'edge-back') {
       // 组内对齐：把每个构件的对应边对齐到组的包围盒边。
@@ -182,8 +188,8 @@ export function createAlignActions({
     const left = Number(walls.left);
     const front = Number(walls.front);
     if (!Number.isFinite(left) || !Number.isFinite(front)) return false;
-    const cx = 90 + left * storeData.scale.x;
-    const cy = 1982 - front * storeData.scale.y;
+    const cx = WALL.left + left * storeData.scale.x;
+    const cy = WALL.front - front * storeData.scale.y;
     const ok = setFixtureCenter(f, cx, cy);
     if (!ok) {
       const blockedBy = getLastBlocker();

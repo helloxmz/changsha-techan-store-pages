@@ -5,7 +5,7 @@ import {createMachineDrawer} from '../../domain/components/machineDrawer';
 import {createWallDrawer} from '../../domain/components/changshaWall';
 import {createCatalogAppearance} from '../../domain/components/modelStyle';
 import {createLayoutGeometry} from './storeLayoutGeometry';
-import {createLayoutMath} from './editor/layoutMath';
+import {createLayoutMath, planFrame} from './editor/layoutMath';
 import {createFixtureStore} from './editor/persist';
 import {createIndicatorLayer} from './editor/indicators';
 import {createAlignActions} from './editor/alignActions';
@@ -39,6 +39,12 @@ export function renderStoreModel({
   controls, THREE, renderer, backend, loadEnhancedRendering,
   storeData, componentCatalog, finishPresets, modelPreferences,
 }: RenderStoreModelOptions) {
+  // 相机锚点快照的最近一次签名。必须在本函数最顶部声明：构造期（如
+  // createCatalogAppearance 内部）就可能触发 draw()，届时中间位置的 let 仍在 TDZ。
+  let capturedView;
+  // 场景是否已经完成声明阶段。logo 是本地资源，可能在构造期就 onload，
+  // 那时渲染状态还没初始化，提前 draw() 会抛 TDZ（"cannot access before initialization"）。
+  let sceneReady = false;
   const resolveFixture = createFixtureResolver(componentCatalog);
   const componentById = new Map(componentCatalog.map(component => [component.id, component]));
   const {fixture, fixtureOutline, islandTierOutline} = createLayoutGeometry(storeData);
@@ -129,8 +135,10 @@ export function renderStoreModel({
   labels.add(upperLabels);
   scene.add(labels, outlets, cameras, upper);
 
-  const X = x => (x - 574) / storeData.scale.x;
-  const Z = y => (y - 749) / storeData.scale.y;
+  // 平面→世界换算的唯一来源：由 layout.footprint 推导原点，不写死具体门店坐标。
+  const plan = planFrame(storeData);
+  const X = plan.toWorldX;
+  const Z = plan.toWorldZ;
   const wood = '#946640';
   const shelfWood = '#a77950';
   const worktopWood = '#a97d56';
@@ -204,7 +212,7 @@ export function renderStoreModel({
     return geometry;
   }
   function block(x,y,w,d,base,height,shade,parent=scene,info='',opacity=1) {
-    const item = mesh(boxGeometry(X(w+574),height,d/storeData.scale.y),color(shade,opacity),parent,info);
+    const item = mesh(boxGeometry(w/storeData.scale.x,height,d/storeData.scale.y),color(shade,opacity),parent,info);
     item.position.set(X(x+w/2),base+height/2,Z(y+d/2));
     return item;
   }
@@ -301,10 +309,14 @@ export function renderStoreModel({
     for (const updateLogo of wallDisplayLogos) updateLogo(brandLogo,left,top,cropWidth,cropHeight);
     drawCoolerLogo?.(logoCanvas,left,top,cropWidth,cropHeight);
     signTexture.needsUpdate = true;
-    draw();
+    // 首帧会带上这次贴图更新，所以未就绪时不必抢先绘制。
+    if (sceneReady) draw();
   };
   brandLogo.src = brandLogoUrl;
-  badge('01 卷帘门',627,2196,2.30);
+  const storefront = storeData.storefront;
+  if (storefront?.labelHeight) {
+    badge('01 卷帘门', storefront.x + storefront.w / 2, storefront.y + storefront.d, storefront.labelHeight);
+  }
 
   const {base:lowerHeight,upper:upperHeight,openDisplay} = storeData.cabinets;
   const doorGreen = '#254738';
@@ -437,8 +449,8 @@ export function renderStoreModel({
       id: componentById.get(previewComponent).kind === 'tiered-island' ? '08' : previewComponent,
       componentId: previewComponent,
       info: '组件库标准规格',
-      x: 574,
-      y: 749
+      x: plan.ORIGIN.x,
+      y: plan.ORIGIN.y
     }, storeData.scale)
     : null;
   const drawCatalogMachine = createMachineDrawer({THREE, X, Z, scene, storeData, mesh, color, wood, worktopWood, doorGreen});
@@ -608,7 +620,12 @@ export function renderStoreModel({
     }
   }
   collectComponentFixtures(previewComponent ? (catalogPreviewFixture ? [catalogPreviewFixture] : []) : storeData.fixtures);
-  badge('小仓库',281.053,-282,2.54);
+  const storageBox = fixture('storage');
+  if (storageBox) {
+    const spec = storeData.storage ?? {};
+    const labelAt = spec.labelAt ?? [storageBox.x + storageBox.w / 2, storageBox.y + storageBox.d / 2];
+    badge('小仓库', labelAt[0], labelAt[1], spec.labelHeight ?? 2.54);
+  }
   // 外壳（地坪、墙基、天花、墙面、吊牌、射灯、总高标注）由结构工厂统一构建。
   const shell = createShell({
     THREE, scene, storeData, X, Z, mesh, block, color, slab, badge, picking, renderer,
@@ -687,7 +704,6 @@ export function renderStoreModel({
     });
   }
   let advanceModelFrame;
-  let capturedView;
   function viewSignature() {
     return [angle, elevation, span, focusY, ...panOffset.toArray(), host.clientWidth, host.clientHeight].join(',');
   }
@@ -838,9 +854,8 @@ export function renderStoreModel({
   selectionHelper.renderOrder = 6;
   scene.add(selectionHelper);
 
-  const toWorld = (cx, cy) => new THREE.Vector3((cx - 574) / storeData.scale.x, 0, (cy - 749) / storeData.scale.y);
-  const toPlanX = x => x * storeData.scale.x + 574;
-  const toPlanY = z => z * storeData.scale.y + 749;
+  const toWorld = (cx, cy) => new THREE.Vector3(plan.toWorldX(cx), 0, plan.toWorldZ(cy));
+  const {toPlanX, toPlanY} = plan;
 
 
   // 旋转 90° 的整数倍时平面包围盒的长宽互换。
@@ -1092,7 +1107,7 @@ export function renderStoreModel({
     const component = componentById.get(componentId);
     if (!component || previewComponent) return false;
     const before = fixtureSnapshot();
-    const point = dropPoint ? {x: toPlanX(dropPoint.x), y: toPlanY(dropPoint.z)} : {x: 574, y: 749};
+    const point = dropPoint ? {x: toPlanX(dropPoint.x), y: toPlanY(dropPoint.z)} : {...plan.ORIGIN};
     const f = resolveFixture({id: nextFixtureId(), componentId, info: '编辑模式新增'}, storeData.scale);
     Object.defineProperty(f, 'rawKeys', {
       value: new Set(['id', 'componentId', 'name', 'info']), enumerable: false, configurable: true,
@@ -1100,8 +1115,8 @@ export function renderStoreModel({
     let cx = Math.round(point.x / SNAP_X) * SNAP_X;
     let cy = Math.round(point.y / SNAP_Y) * SNAP_Y;
     if (!fixtureReachable(cx, cy, f)) {
-      cx = 574;
-      cy = 749;
+      cx = plan.ORIGIN.x;
+      cy = plan.ORIGIN.y;
     }
     let message = '';
     if (findBlocker(f, cx, cy)) {
@@ -1237,7 +1252,7 @@ export function renderStoreModel({
   const alignActions = createAlignActions({
     THREE, controls, storeData, fixtureGroups, selection, edit, summarize, fixtureSnapshot,
     pushHistory, publishFixtures, requestDraw, setFixtureCenter, setSelectionTint, updateSelection,
-    placeFixtureRaw, isFreeCenter, planBox, rotatedHalf, toWorld, getLastBlocker: () => lastBlocker, moveGroupBy,
+    placeFixtureRaw, isFreeCenter, planBox, rotatedHalf, toWorld, getLastBlocker: () => lastBlocker, moveGroupBy, WALL: layoutMath.WALL,
   });
   controls.actions.distributeSelection = alignActions.distributeSelection;
   controls.actions.alignFixtureTo = alignActions.alignFixtureTo;
@@ -1477,6 +1492,7 @@ export function renderStoreModel({
     }
   }
   applyShadowFlags();
+  sceneReady = true;
   let unmountCanvas;
   let disposed = false;
   mountModelCanvas({

@@ -3,6 +3,28 @@ import type {Fixture, StoreData} from '../../../types';
 // 布局计算：吸附、包围盒、碰撞、净距与摘要。纯函数，不碰场景对象，
 // 换一家门店只要换 storeData 就能复用。
 
+// 门店平面坐标系的唯一来源：墙线（WALL）、原点（ORIGIN）与 plan↔world 换算。
+// 全部由 layout.footprint 推导，代码里不再出现 574/749、90/1058 这类具体门店的数字。
+export function planFrame(storeData: {scale: {x: number; y: number}; footprint?: number[][]}) {
+  const {scale, footprint = []} = storeData;
+  const bounds = footprint.length
+    ? footprint.reduce((box, [x, y]) => ({
+        left: Math.min(box.left, x), right: Math.max(box.right, x),
+        back: Math.min(box.back, y), front: Math.max(box.front, y),
+      }), {left: Infinity, right: -Infinity, back: Infinity, front: -Infinity})
+    : {left: 0, right: 0, back: 0, front: 0};
+  const WALL = bounds;
+  const ORIGIN = {x: (bounds.left + bounds.right) / 2, y: (bounds.back + bounds.front) / 2};
+  return {
+    WALL,
+    ORIGIN,
+    toWorldX: (x: number) => (x - ORIGIN.x) / scale.x,
+    toWorldZ: (y: number) => (y - ORIGIN.y) / scale.y,
+    toPlanX: (x: number) => x * scale.x + ORIGIN.x,
+    toPlanY: (z: number) => z * scale.y + ORIGIN.y,
+  };
+}
+
 export function createLayoutMath({
   storeData, isPlaced = () => true,
 }: {storeData: StoreData; isPlaced?: (fixture: Fixture) => boolean}) {
@@ -26,15 +48,8 @@ export function createLayoutMath({
   const AISLE_HINT = .9;                                // m，通道建议宽度
   const EQUAL_TOLERANCE = .02;                          // m，左右净距差 2 cm 内视为等距
 
-  // 墙线与坐标原点都由门店轮廓推导，不写死具体门店的坐标。
-  const bounds = footprint.length
-    ? footprint.reduce((box, [x, y]) => ({
-        left: Math.min(box.left, x), right: Math.max(box.right, x),
-        back: Math.min(box.back, y), front: Math.max(box.front, y),
-      }), {left: Infinity, right: -Infinity, back: Infinity, front: -Infinity})
-    : {left: 0, right: 0, back: 0, front: 0};
-  const WALL = bounds;
-  const ORIGIN = {x: (bounds.left + bounds.right) / 2, y: (bounds.back + bounds.front) / 2};
+  // 墙线与坐标原点都由门店轮廓推导（与场景共用同一份 planFrame）。
+  const {WALL, ORIGIN, toWorldX, toWorldZ, toPlanX, toPlanY} = planFrame(storeData);
 
   function insideFootprint(cx, cy) {
     let inside = false;
@@ -72,7 +87,7 @@ export function createLayoutMath({
     let x = Math.min(Math.max(cx, Math.min(...xs) + half.x), Math.max(...xs) - half.x);
     const y = Math.min(Math.max(cy, Math.min(...ys) + half.y), Math.max(...ys) - half.y);
     // L 形缺口：轮廓在背面收窄时，把构件推到收窄线右侧。
-    const notch = footprint.filter(([, py]) => py < bounds.front - 1).map(([px]) => px);
+    const notch = footprint.filter(([, py]) => py < WALL.front - 1).map(([px]) => px);
     const notchFront = Math.max(...footprint.map(([, py]) => py));
     const narrowFrom = notch.length ? Math.max(...notch) : null;
     if (narrowFrom !== null && y + half.y > notchFront && x - half.x < narrowFrom) {
@@ -180,7 +195,7 @@ export function createLayoutMath({
     toMetersX, toMetersY, mmToUnitsX, mmToUnitsY,
     SNAP_X, SNAP_Y, NUDGE_X, NUDGE_Y, NUDGE_FINE_X, NUDGE_FINE_Y,
     VERTICAL_TOLERANCE, OVERLAP_TOLERANCE, AISLE_HINT, EQUAL_TOLERANCE,
-    WALL, ORIGIN,
+    WALL, ORIGIN, toWorldX, toWorldZ, toPlanX, toPlanY,
     insideFootprint, rotatedHalf, fixtureReachable, clampCenter,
     verticalRange, planBox, findBlocker, isFreeCenter, slideUntilContact,
     summarize, measureNeighbors,

@@ -6,7 +6,7 @@ export function createIsland({
   withCatalogFixture, fixtureOutline, islandTierOutline,
   wood, shelfWood, worktopWood, doorGreen, cabinetFinishRoles, ring, wrap,
 }) {
-  if (ring?.kind !== 'tiered-island') return null;
+  if (ring?.kind !== 'tiered-island' || !storeData.island?.tiers) return null;
   const info = ring.name + ' · ' + ring.info;
   withCatalogFixture(ring, () => {
     let base = 0;

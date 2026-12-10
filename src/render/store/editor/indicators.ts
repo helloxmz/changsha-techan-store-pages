@@ -9,15 +9,12 @@ export function createIndicatorLayer({
   const {
     rotatedHalf, planBox, clampCenter, isFreeCenter, slideUntilContact, measureNeighbors,
     SNAP_X, SNAP_Y, mmToUnitsX, AISLE_HINT, EQUAL_TOLERANCE,
+    WALL, ORIGIN, toWorldX, toWorldZ,
   } = math;
 
   const planToScreen = (planX, planY, height = .45) => {
     const rect = surface.getBoundingClientRect();
-    const point = new THREE.Vector3(
-      (planX - 574) / storeData.scale.x,
-      height,
-      (planY - 749) / storeData.scale.y,
-    ).project(camera);
+    const point = new THREE.Vector3(toWorldX(planX), height, toWorldZ(planY)).project(camera);
     return {
       x: (point.x + 1) / 2 * rect.width,
       y: (1 - point.y) / 2 * rect.height,
@@ -98,10 +95,10 @@ export function createIndicatorLayer({
   function updateLanding(f, fallback) {
     const predicted = predictLanding(f, fallback);
     const half = rotatedHalf(f);
-    const left = (predicted.x - half.x - 574) / storeData.scale.x;
-    const right = (predicted.x + half.x - 574) / storeData.scale.x;
-    const back = (predicted.y - half.y - 749) / storeData.scale.y;
-    const front = (predicted.y + half.y - 749) / storeData.scale.y;
+    const left = toWorldX(predicted.x - half.x);
+    const right = toWorldX(predicted.x + half.x);
+    const back = toWorldZ(predicted.y - half.y);
+    const front = toWorldZ(predicted.y + half.y);
     const width = right - left;
     const depth = front - back;
     const thickness = mmToUnitsX(30) / storeData.scale.x;
@@ -147,10 +144,10 @@ export function createIndicatorLayer({
     }
     if (!Number.isFinite(minX)) return;
     const thickness = mmToUnitsX(24) / storeData.scale.x;
-    const left = (minX - 574) / storeData.scale.x;
-    const right = (maxX - 574) / storeData.scale.x;
-    const back = (minY - 749) / storeData.scale.y;
-    const front = (maxY - 749) / storeData.scale.y;
+    const left = toWorldX(minX);
+    const right = toWorldX(maxX);
+    const back = toWorldZ(minY);
+    const front = toWorldZ(maxY);
     const width = right - left;
     const depth = front - back;
     const place = (strip, x, z, sx, sz) => {
@@ -250,17 +247,18 @@ export function createIndicatorLayer({
   }
   // 20 mm：约 1.4 px（overview），够看清又不至于像一根粗条压住画面
   const GUIDE_WIDTH = mmToUnitsX(20) / storeData.scale.x;
-  const GUIDE_DEPTH = (1982 - (-484)) / storeData.scale.y;
-  const GUIDE_SPAN = (1058 - 90) / storeData.scale.x;
-  const GUIDE_CENTER_Z = 749 / storeData.scale.y - 749 / storeData.scale.y;
-  const GUIDE_CENTER_X = 574 / storeData.scale.x - 574 / storeData.scale.x;
+  const GUIDE_DEPTH = (WALL.front - WALL.back) / storeData.scale.y;
+  const GUIDE_SPAN = (WALL.right - WALL.left) / storeData.scale.x;
+  // 条带以世界原点（= 门店轮廓中心）为基准，所以中心分量恒为 0。
+  const GUIDE_CENTER_Z = 0;
+  const GUIDE_CENTER_X = 0;
 
   // 候选线带类型：边线只跟边线对齐、中心线只跟中心线对齐。
   // 混着对齐（比如把中心吸到邻居边线上）会让构件一次跳半个身位，
   // 手感和结果都不可预期，实测最大跳 116 mm。
   function guideCandidates() {
-    const xs = [{value: 90, center: false}, {value: 1058, center: false}];
-    const ys = [{value: -484, center: false}, {value: 1982, center: false}];
+    const xs = [{value: WALL.left, center: false}, {value: WALL.right, center: false}];
+    const ys = [{value: WALL.back, center: false}, {value: WALL.front, center: false}];
     for (const other of storeData.fixtures) {
       if (other.removed || !isPlaced(other) || other === getSelected()) continue;
       const half = rotatedHalf(other);
@@ -315,11 +313,11 @@ export function createIndicatorLayer({
     guideVertical.visible = guideX !== undefined;
     guideHorizontal.visible = guideY !== undefined;
     if (guideX !== undefined) {
-      guideVertical.position.set((guideX - 574) / storeData.scale.x, .09, GUIDE_CENTER_Z);
+      guideVertical.position.set(toWorldX(guideX), .09, GUIDE_CENTER_Z);
       guideVertical.scale.set(GUIDE_WIDTH, GUIDE_DEPTH, 1);
     }
     if (guideY !== undefined) {
-      guideHorizontal.position.set(GUIDE_CENTER_X, .09, (guideY - 749) / storeData.scale.y);
+      guideHorizontal.position.set(GUIDE_CENTER_X, .09, toWorldZ(guideY));
       guideHorizontal.scale.set(GUIDE_SPAN, GUIDE_WIDTH, 1);
     }
   }

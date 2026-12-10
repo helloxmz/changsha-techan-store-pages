@@ -110,6 +110,33 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 - 落盘：草稿只在浏览器 `localStorage`（键 `changsha-store:database-draft`），**不会自动改项目里的 sqlite**。本地开发可用编辑器里的「写入项目数据库」，经 Vite 中间件 `POST /__write-database` 写回 `data/store-design.sqlite`（仅 `apply: 'serve'`，校验 SQLite 魔数与最小体积）；生产构建没有这条通道。写回前会先固化当前布局，避免把旧草稿写进文件。
 - 验收：`npm run build` 加 `./tests/regression/run.sh`（八套断言：交互七套 + 页面冒烟，见 `tests/regression/README.md`）。改动选中、拖动或碰撞代码后必须全套重跑——这类重构曾三次误删依赖函数（`setSelectionTint`、`alignToGuides`、`lastBlocker`），导致选中与拖动整体失效，而构建始终通过。
 
+## 新增门店需要什么（当前实现）
+
+**代码里不再有具体门店的坐标**：墙线 `WALL` 与原点 `ORIGIN` 由 `layout.footprint` 推导（`planFrame(storeData)`，见 `src/render/store/editor/layoutMath.ts`），所有模块共用这一份来源。
+
+新增一家店 = 插数据，不需要改代码、不需要新目录：
+
+| 步骤 | 内容 |
+| --- | --- |
+| 1 | `stores` 插一行：`name` + `layout` JSON |
+| 2 | `fixtures` 插该店构件：最小 `{id, componentId, x, y}`；`name/w/d/height/kind/底标高/是否碰撞` 由 `components` 表推导 |
+| 3 | 重建快照：`node scripts/build-data-snapshot.mjs`（dev/build 会自动跑） |
+
+`layout` 必填键：`scale`、`footprint`、`roomHeight`、`storefront`、`rearBoundary`、`partitionThickness`、`cabinets`、`tracks`、`signSize`；`signs`/`points` 可为空数组。`footprint` 前 4 点是矩形，第 5、6 点（`step`/`streetLeft`）是可选的 L 形缺口，矩形门店只给 4 点即可（代码会退化为 `frontLeft`）。
+
+门店专属外观与陈列（缺省则跳过，不写死默认坐标）：
+
+| 位置 | 字段 | 说明 |
+| --- | --- | --- |
+| `layout.island` | `referenceSize` / `outline` / `tiers` / `stepInsetM?` | 三层岛台；没有 `08` 构件或没有该字段时按普通矩形画 |
+| `layout.wallDisplay` | `rows / cols / wallX / shelfX / shelfCenterY / shelfWidth / shelfDepth / rowPitch / colStart / colPitch` | 右墙挂袋阵列；缺省不画 |
+| `layout.tracks` | 原有 `xs/start/length/firstLamp/pitch/count/drop`，加 `rods[]` / `aim{nearLeft,nearRight}` / `wash{left[],right[]}` | 射灯吊杆、瞄准点、洗墙灯索引 |
+| `layout.sign.pillars` | `[[x,y,w,d,高]…]` | 门头墙垛；缺省不画 |
+| `layout.storage.labelAt` / `labelHeight` | `[x,y]` / 米 | 平面「小仓库」标注位置与标高 |
+| `layout.storefront.labelHeight` | 米 | 「卷帘门」标注标高；缺省不画 |
+
+`planDrawing` 里岛台净距、小仓库图形等都按「构件是否存在」逐条判断：新店没有 `08`/`07`/`02`/`06`/`09A`/`storage` 时跳过对应标注，不会报错。
+
 ## 数据归属（长期约定）
 
 **业务数据一律进 SQLite，不写在 JS 里。** 新增任何"会被修改、会随门店变化、需要发布"的内容，先建表再写代码，不要在源文件里加数组或常量表。

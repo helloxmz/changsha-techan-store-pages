@@ -2,12 +2,13 @@ export function createLayoutGeometry(storeData) {
   const fixture = id => storeData.fixtures.find(item => item.id === id);
   const fixtureOutline = item => {
     const {x,y,w,d} = item;
-    if (item.id !== '08') return [[x,y],[x+w,y],[x+w,y+d],[x,y+d]];
+    if (item.id !== '08' || !storeData.island) return [[x,y],[x+w,y],[x+w,y+d],[x,y+d]];
     const [referenceWidth,referenceDepth] = storeData.island.referenceSize;
     return storeData.island.outline.map(([dx,dy])=>[x+dx*w/referenceWidth,y+dy*d/referenceDepth]);
   };
   const islandTierOutline = (item,index) => {
     const outline = fixtureOutline(item);
+    if (!storeData.island) return outline;
     const stepInset = storeData.island.stepInsetM;
     if (stepInset !== undefined) {
       const inset = index * stepInset;

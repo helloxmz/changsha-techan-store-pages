@@ -1,3 +1,5 @@
+import {planFrame} from '../editor/layoutMath';
+
 // 门店外壳：地坪、墙基、天花、墙面（米白稻草漆）、右侧挂袋、商品吊牌、轨道射灯、店内总高标注。
 // 尺寸、标高与排布全部取自 storeData（footprint / roomHeight / cabinets / signs / tracks），
 // 不含交互，生命周期交给 <StructureView> 或调用方。
@@ -6,12 +8,18 @@ export function createShell({
   picking, renderer, previewComponent, doorGreen, controls,
   storageFront, storageWallHeight,
 }) {
+  // 墙线与原点由 footprint 推导，模块内不再出现具体门店的坐标。
+  const {WALL: bounds, ORIGIN} = planFrame(storeData);
   const {base: lowerHeight, upper: upperHeight} = storeData.cabinets;
 
   slab(storeData.footprint,[], -.13,.13,'#e8e2d3').receiveShadow = true;
   const {x:entryX,y:entryY,w:entryWidth,d:entryDepth} = storeData.storefront;
   block(entryX,entryY,entryWidth,entryDepth,-.09,.08,'#c4c7b8');
-  const [rearLeft,rearRight,frontRight,frontLeft,step,streetLeft] = storeData.footprint;
+  // 轮廓约定：前 4 点是矩形，第 5、6 点（step / streetLeft）是可选的 L 形缺口。
+  // 矩形门店没有后两点时退化为 frontLeft，避免对 undefined 取下标。
+  const [rearLeft, rearRight, frontRight, frontLeft] = storeData.footprint;
+  const step = storeData.footprint[4] ?? frontLeft;
+  const streetLeft = storeData.footprint[5] ?? frontLeft;
   const interiorWidth = rearRight[0]-rearLeft[0];
   const rightWallDepth = frontRight[1]-rearRight[1];
   const leftWallDepth = streetLeft[1]-rearLeft[1];
@@ -89,51 +97,58 @@ export function createShell({
   const pouchFace = new THREE.MeshStandardMaterial({map:pouchMap,roughness:.86});
   const pouchBody = color('#302c25');
   const hookMetal = color('#514637');
-  const cabinetTop = lowerHeight+upperHeight;
-  const shelfGeometry = new THREE.BoxGeometry(X(6+574),.009,501/storeData.scale.y);
-  const bodyGeometry = new THREE.BoxGeometry(.026,.176,.143);
-  const faceGeometry = new THREE.PlaneGeometry(.143,.176);
-  const hookGeometry = new THREE.BoxGeometry(.046,.009,.009);
-  const shelfInstances = new THREE.InstancedMesh(shelfGeometry,color('#514637'),8);
-  const bagBodies = new THREE.InstancedMesh(bodyGeometry,pouchBody,80);
-  const bagFaces = new THREE.InstancedMesh(faceGeometry,pouchFace,80);
-  const bagHooks = new THREE.InstancedMesh(hookGeometry,hookMetal,80);
-  const instanceTransform = new THREE.Object3D();
-  for (const item of [shelfInstances,bagBodies,bagFaces,bagHooks]) {
-  item.userData.info = tofuInfo;
-  rightWall.add(item);
-  picking.push(item);
-  }
-  let shelfIndex = 0;
-  let bagIndex = 0;
-  for (let row=0; row<8; row++) {
-  const top = cabinetTop-row*.235;
-  instanceTransform.position.set(X(1055),top-.013+.009/2,Z(-214.5));
-  instanceTransform.rotation.set(0,0,0);
-  instanceTransform.updateMatrix();
-  shelfInstances.setMatrixAt(shelfIndex++,instanceTransform.matrix);
-  for (let col=0; col<10; col++) {
-    const z = Z(-442+col*50);
-    const bagX = X(1058)-.046;
-    const bagY = top-.11;
-    instanceTransform.position.set(bagX,bagY,z);
-    instanceTransform.rotation.set(0,0,0);
-    instanceTransform.updateMatrix();
-    bagBodies.setMatrixAt(bagIndex,instanceTransform.matrix);
-    instanceTransform.position.set(bagX-.0135,bagY,z);
-    instanceTransform.rotation.set(0,-Math.PI/2,0);
-    instanceTransform.updateMatrix();
-    bagFaces.setMatrixAt(bagIndex,instanceTransform.matrix);
-    instanceTransform.position.set(X(1058)-.023,top-.011,z);
-    instanceTransform.rotation.set(0,0,0);
-    instanceTransform.updateMatrix();
-    bagHooks.setMatrixAt(bagIndex,instanceTransform.matrix);
-    bagIndex++;
-  }
-  }
-  for (const item of [shelfInstances,bagBodies,bagFaces,bagHooks]) {
-  item.instanceMatrix.needsUpdate = true;
-  item.computeBoundingSphere();
+  // 右墙挂袋阵列是门店专属陈列：位置、行列、间距全部来自 layout.wallDisplay，
+  // 没有配置就不画（不再把当前门店的坐标写死在代码里）。
+  const display = storeData.wallDisplay;
+  if (display) {
+    const rows = display.rows;
+    const cols = display.cols;
+    const cabinetTop = lowerHeight + upperHeight;
+    const shelfGeometry = new THREE.BoxGeometry(display.shelfWidth / storeData.scale.x, .009, display.shelfDepth / storeData.scale.y);
+    const bodyGeometry = new THREE.BoxGeometry(.026, .176, .143);
+    const faceGeometry = new THREE.PlaneGeometry(.143, .176);
+    const hookGeometry = new THREE.BoxGeometry(.046, .009, .009);
+    const shelfInstances = new THREE.InstancedMesh(shelfGeometry, color('#514637'), rows);
+    const bagBodies = new THREE.InstancedMesh(bodyGeometry, pouchBody, rows * cols);
+    const bagFaces = new THREE.InstancedMesh(faceGeometry, pouchFace, rows * cols);
+    const bagHooks = new THREE.InstancedMesh(hookGeometry, hookMetal, rows * cols);
+    const instanceTransform = new THREE.Object3D();
+    for (const item of [shelfInstances, bagBodies, bagFaces, bagHooks]) {
+      item.userData.info = tofuInfo;
+      rightWall.add(item);
+      picking.push(item);
+    }
+    let shelfIndex = 0;
+    let bagIndex = 0;
+    for (let row = 0; row < rows; row++) {
+      const top = cabinetTop - row * display.rowPitch;
+      instanceTransform.position.set(X(display.shelfX), top - .013 + .009 / 2, Z(display.shelfCenterY));
+      instanceTransform.rotation.set(0, 0, 0);
+      instanceTransform.updateMatrix();
+      shelfInstances.setMatrixAt(shelfIndex++, instanceTransform.matrix);
+      for (let col = 0; col < cols; col++) {
+        const z = Z(display.colStart + col * display.colPitch);
+        const bagX = X(display.wallX) - .046;
+        const bagY = top - .11;
+        instanceTransform.position.set(bagX, bagY, z);
+        instanceTransform.rotation.set(0, 0, 0);
+        instanceTransform.updateMatrix();
+        bagBodies.setMatrixAt(bagIndex, instanceTransform.matrix);
+        instanceTransform.position.set(bagX - .0135, bagY, z);
+        instanceTransform.rotation.set(0, -Math.PI / 2, 0);
+        instanceTransform.updateMatrix();
+        bagFaces.setMatrixAt(bagIndex, instanceTransform.matrix);
+        instanceTransform.position.set(X(display.wallX) - .023, top - .011, z);
+        instanceTransform.rotation.set(0, 0, 0);
+        instanceTransform.updateMatrix();
+        bagHooks.setMatrixAt(bagIndex, instanceTransform.matrix);
+        bagIndex++;
+      }
+    }
+    for (const item of [shelfInstances, bagBodies, bagFaces, bagHooks]) {
+      item.instanceMatrix.needsUpdate = true;
+      item.computeBoundingSphere();
+    }
   }
 
   for (const [parent,name,x,y,length,base] of [
@@ -211,17 +226,19 @@ export function createShell({
   const vertical = new THREE.Vector3(0,1,0);
   for (const x of xs) {
   block(x-4,start,8,length,trackHeight-.025,.025,trackFinish,trackLights,trackInfo);
-  for (const y of [-355,180,730,1280,1860]) {
+  for (const y of storeData.tracks.rods ?? []) {
     const rod = mesh(new THREE.CylinderGeometry(.009,.009,trackDrop,12),
       color(trackFinish),trackLights,trackInfo);
     rod.position.set(X(x),(roomHeight+trackHeight)/2,Z(y));
   }
   for (let index=0; index<count; index++) {
     const y = firstLamp + index*pitch;
-    const leftTrack = x<574;
-    const washWall = (leftTrack ? [3,5,7,8] : [2,4,7]).includes(index);
-    const aimX = washWall ? (leftTrack ? 90 : 1058)
-      : index%2===0 ? (leftTrack ? 185 : 985) : 574;
+    const leftTrack = x < (bounds.left + bounds.right) / 2;
+    const washList = (leftTrack ? storeData.tracks.wash?.left : storeData.tracks.wash?.right) ?? [];
+    const washWall = washList.includes(index);
+    const aimRig = storeData.tracks.aim ?? {};
+    const aimX = washWall ? (leftTrack ? bounds.left : bounds.right)
+      : index % 2 === 0 ? (leftTrack ? aimRig.nearLeft : aimRig.nearRight) : (bounds.left + bounds.right) / 2;
     const origin = new THREE.Vector3(X(x),trackHeight-.082,Z(y));
     const target = new THREE.Vector3(X(aimX),washWall ? 2.49 : .95,Z(y));
     const direction = target.clone().sub(origin).normalize();

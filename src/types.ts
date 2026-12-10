@@ -38,6 +38,9 @@ export interface StoreStorage {
   curtainHeight?: number;
   floorColor?: string;
   wallColor?: string;
+  /** 平面标注「小仓库」的落点（计划坐标）与标高；缺省取构件中心与 2.54 m。 */
+  labelAt?: [number, number];
+  labelHeight?: number;
 }
 
 /** stores.layout 的 JSON 形状。 */
@@ -45,7 +48,8 @@ export interface StoreLayout {
   scale: Point;
   roomHeight?: number;
   footprint: FootprintPoint[];
-  storefront?: {x: number; y: number; w: number; d: number};
+  /** labelHeight：门面「卷帘门」标注的标高，缺省不画该标注。 */
+  storefront?: {x: number; y: number; w: number; d: number; labelHeight?: number};
   rearBoundary?: number;
   partitionThickness?: number;
   cabinets?: {base?: number; upper?: number; openDisplay?: boolean};
@@ -124,7 +128,7 @@ export interface StoreData {
   footprint: FootprintPoint[];
   roomHeight?: number;
   partitionThickness?: number;
-  storefront: {x: number; y: number; w: number; d: number};
+  storefront: {x: number; y: number; w: number; d: number; labelHeight?: number};
   island?: {tiers: [number, number, number][]};
   tracks?: StoreLayout['tracks'];
   signs?: [string, number, number, number][];
