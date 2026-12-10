@@ -698,8 +698,9 @@ export function renderStoreModel({
   }
   function draw() {
     invalidateAnchorsIfMoved();
-    const width = host.clientWidth;
-    const height = host.clientHeight;
+    // 取整：分数尺寸会让缓冲区与 CSS 尺寸来回相差 0.5px，移动端容易形成反复 resize。
+    const width = Math.round(host.clientWidth);
+    const height = Math.round(host.clientHeight);
     if (!width || !height) return;
     const pixelRatio = fullPixelRatio;
     if (width !== renderedWidth || height !== renderedHeight || pixelRatio !== renderedPixelRatio) {

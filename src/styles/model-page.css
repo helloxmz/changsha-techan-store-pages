@@ -29,6 +29,10 @@ main{min-height:100svh;display:flex;flex-direction:column}
 .file-action input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .file-action:focus-within{outline:2px solid #254b3c;outline-offset:2px}
 .file-action:has(input:disabled){opacity:.6;cursor:default}
+/* canvas 必须绝对定位：它的 width/height 属性（绘制缓冲区）会算进内在尺寸，
+   而 #viewport 的高度是内容撑出来的（flex + height:auto），移动端上两者互相
+   抬升会形成"模型自己慢慢变大"的反馈环。脱离文档流后这个环就断了。 */
+#viewport canvas{position:absolute;inset:0;width:100%;height:100%}
 #viewport{flex:1 0 430px;height:auto;border-radius:10px}
 #status{font-size:12px;margin-top:5px}
 /* 触屏手势说明：默认隐藏，窄屏（手机）显示，桌面显示鼠标措辞 */

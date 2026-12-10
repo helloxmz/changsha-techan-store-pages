@@ -157,6 +157,22 @@ check('退出编辑后网格隐藏', gridOff.visible === false, `visible=${gridO
 await evalJs(`window.__storeEditor.actions.setEditing(true)`);
 await sleep(200);
 
+// 画布尺寸自稳：canvas 的宽高属性会算进内在尺寸，若容器高度又由内容撑出，
+// 移动端会形成"模型自己慢慢变大"的反馈环。静置一段时间必须完全不变。
+const measureView = () => evalJs(`JSON.stringify((() => {
+  const viewport = document.querySelector('#viewport');
+  const canvas = viewport.querySelector('canvas');
+  const camera = window.__storeEditor.actions.debugCamera();
+  return {height: viewport.getBoundingClientRect().height, buffer: canvas.height, span: camera.span};
+})())`).then(JSON.parse);
+const viewA = await measureView();
+await sleep(1500);
+const viewB = await measureView();
+check('静置后画布尺寸与视野不变',
+  Math.abs(viewA.height - viewB.height) < 1 && viewA.buffer === viewB.buffer
+    && Math.abs(viewA.span - viewB.span) < .001,
+  `高度 ${viewA.height.toFixed(1)} → ${viewB.height.toFixed(1)}，缓冲 ${viewA.buffer} → ${viewB.buffer}，span ${viewA.span.toFixed(2)} → ${viewB.span.toFixed(2)}`);
+
 await evalJs('localStorage.clear()').catch(() => {});
 const failed = results.filter(r => !r.ok);
 console.log(`\n结果：${results.length - failed.length}/${results.length} 通过`);
