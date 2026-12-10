@@ -68,56 +68,88 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
     return `横宽 ${meters(item.w,'x')} m × 进深 ${meters(item.d,'y')} m${height}`;
   }
   for (const item of storeData.fixtures) {
+    // 与 3D 一致：已标记删除的构件，平面图也不再画。
+    if (item.removed) continue;
     const {id,name,info,x,y,w,d,kind,trayRows} = item;
     const label = itemLabel(item);
+    // 与 3D 完全一致的旋转：
+    // 3D 里构件挂在以中心为原点的 Group 上（group.rotation.y = +θ），旋转发生在
+    // **世界坐标**里；而平面坐标的 x/y 每米单位数不同（scale.x ≠ scale.y），
+    // 所以不能直接套 SVG rotate（那会是近似，形状会有约 5% 的错切）。
+    // 这里把"平面→世界→旋转→平面"这个线性变换写成 SVG matrix，结果与 3D 严格一致。
+    const deg = Number(item.rot) || 0;
+    const cx = x + w / 2;
+    const cy = y + d / 2;
+    const turn = parent => {
+      if (!deg) return parent;
+      const rad = deg * Math.PI / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const sx = storeData.scale.x;
+      const sy = storeData.scale.y;
+      // 推导：平面→世界 (px/sx, py/sy) → 绕 Y 旋转 → 世界→平面 (·sx, ·sy)，得到
+      //   px' = px·cosθ + py·(sx/sy)·sinθ
+      //   py' = -px·(sy/sx)·sinθ + py·cosθ
+      // 已用数值脚本验证与「世界旋转后再投影」逐位相等。
+      const a = cos;
+      const b = -(sy / sx) * sin;
+      const c = (sx / sy) * sin;
+      const d = cos;
+      const e = cx - (a * cx + c * cy);
+      const f = cy - (b * cx + d * cy);
+      return svg(parent, 'g', {transform: `matrix(${a} ${b} ${c} ${d} ${e} ${f})`});
+    };
+    const outlineLayer = turn(outlines);
+    const markerLayer = turn(markers);
+    const hotspotLayer = turn(selection);
     if (kind === 'changsha-wall') {
       const start = y-d/2;
-      const marker = svg(selection,'rect',{x,y:start,width:12,height:d,rx:3,tabindex:0,
+      const marker = svg(hotspotLayer,'rect',{x,y:start,width:12,height:d,rx:3,tabindex:0,
         'data-fixture':id,'data-name':name,'data-info':info,'aria-label':name+'。'+info});
       svg(marker,'title',{},name);
-      line(outlines,`M${x+6} ${start}v${d}`,{stroke:'#a45144','stroke-width':4,'stroke-dasharray':'13 8'});
+      line(outlineLayer,`M${x+6} ${start}v${d}`,{stroke:'#a45144','stroke-width':4,'stroke-dasharray':'13 8'});
       continue;
     }
     if (id==='08' && storeData.island?.tiers) {
       // 只有门店配置了 layout.island 才画分层轮廓，否则退化成普通矩形。
       storeData.island.tiers.forEach((_,index) => {
-        svg(outlines,'polygon',{points:points(islandTierOutline(item,index)),fill:['#966d48','#b38c62','#c8a67d'][index],
+        svg(outlineLayer,'polygon',{points:points(islandTierOutline(item,index)),fill:['#966d48','#b38c62','#c8a67d'][index],
           stroke:'#31564b','stroke-width':4});
       });
     } else if (id!=='storage' && id!=='01') {
       const overlay = kind==='upper';
-      svg(outlines,'rect',{...rect(item),rx:4,fill:tones[id] ?? '#e3d5bd',stroke:'#31564b','stroke-width':4,
+      svg(outlineLayer,'rect',{...rect(item),rx:4,fill:tones[id] ?? '#e3d5bd',stroke:'#31564b','stroke-width':4,
         ...(overlay ? {'fill-opacity':.65,'stroke-dasharray':'9 5'} : {})});
       if (kind==='cooler') {
-        line(outlines,`M${x+8} ${y+d*.30}H${x+w-8} M${x+8} ${y+d*.76}H${x+w-8}`,
+        line(outlineLayer,`M${x+8} ${y+d*.30}H${x+w-8} M${x+8} ${y+d*.76}H${x+w-8}`,
           {stroke:'#6b9188','stroke-width':4});
       }
       if (kind==='vacuum' || kind==='sealer') {
-        svg(outlines,'rect',{x:x+w*.12,y:y+d*.12,width:w*.76,height:d*.76,rx:8,
+        svg(outlineLayer,'rect',{x:x+w*.12,y:y+d*.12,width:w*.76,height:d*.76,rx:8,
           fill:'#a9bdbe',stroke:'#4d6667','stroke-width':3});
-        if (kind==='sealer') svg(outlines,'ellipse',{cx:x+w*.42,cy:y+d/2,rx:w*.19,ry:d*.19,
+        if (kind==='sealer') svg(outlineLayer,'ellipse',{cx:x+w*.42,cy:y+d/2,rx:w*.19,ry:d*.19,
           fill:'#d9e1dd',stroke:'#4d6667','stroke-width':3});
-        else line(outlines,`M${x+w*.74} ${y+d*.22}v${d*.56}`,{stroke:'#4d6667','stroke-width':4});
+        else line(outlineLayer,`M${x+w*.74} ${y+d*.22}v${d*.56}`,{stroke:'#4d6667','stroke-width':4});
       }
       if (kind==='rack') {
-        line(outlines,`M${x+w*.68} ${y+18}V${y+d-18}`,
+        line(outlineLayer,`M${x+w*.68} ${y+18}V${y+d-18}`,
           {stroke:'#714b37','stroke-width':8,'stroke-dasharray':'22 12'});
       }
       if (trayRows > 0) {
         const rows = trayRows;
         for (const col of [.26,.74]) for (let row=0;row<rows;row++) {
-          svg(outlines,'circle',{cx:x+w*col,cy:y+d*(row+.6)/(rows+.2),r:.15*storeData.scale.x,fill:'#b7a68c',stroke:'#6b6258','stroke-width':4});
+          svg(outlineLayer,'circle',{cx:x+w*col,cy:y+d*(row+.6)/(rows+.2),r:.15*storeData.scale.x,fill:'#b7a68c',stroke:'#6b6258','stroke-width':4});
         }
       }
     }
-    const hotspot = svg(selection,id==='08' ? 'polygon' : 'rect',{
+    const hotspot = svg(hotspotLayer,id==='08' ? 'polygon' : 'rect',{
       ...(id==='08' ? {points:points(fixtureOutline(item))} : rect(item)),tabindex:0,
       'data-fixture':id,'data-name':name,'data-info':label+'。'+info,'aria-label':name+'。'+label+'。'+info
     });
     svg(hotspot,'title',{},name+' · '+label);
     if (id==='01') continue;
     if (id==='storage' || id.startsWith('03-') || id==='sealer') {
-      caption(markers,x+w/2,y+d/2,id==='storage' ? '小仓库' : name.replace(/^03 /,''),{'font-size':20});
+      caption(markerLayer,x+w/2,y+d/2,id==='storage' ? '小仓库' : name.replace(/^03 /,''),{'font-size':20});
     } else if (!id.includes('-')) {
       svg(markers,'circle',{cx:x+w/2,cy:y+d/2,r:22,fill:'#1a1a1a',stroke:'#fff','stroke-width':3});
       caption(markers,x+w/2,y+d/2+6,id,{fill:'#fff','font-size':16});
