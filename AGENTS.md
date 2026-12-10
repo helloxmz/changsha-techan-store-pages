@@ -277,8 +277,13 @@ data/store-design.sqlite   ← 仓库根，唯一的数据库文件
 | [pmndrs/react-three-examples](https://github.com/pmndrs/react-three-examples) | R3F 场景组件、WebGPU 与 TSL 后期处理、按需渲染和 Pages 子路径部署。核对示例 API 与本项目安装版本。 |
 
 - 页面和表单由 React 管理。`src/pages/ModelPage.tsx` 与 `src/state/modelControls.ts` 通过状态和动作接口管理视角、配色、图层、写实增强、布局编辑（选中与多选、对齐、撤销、数值定位）及工具栏提示。场景需要更新店内总高等标签时，走同一状态接口，避免用 DOM 查询或直接修改 React 管理的节点。
+- 缩略图与快照一样是**派生产物**：数据是唯一来源，图片只是它的静态投影。两者都在 `.gitignore` 之外（缩略图要提交，快照不提交），因为 CI 里没有浏览器。
 - `src/components/ModelCanvas.tsx` 负责 R3F 画布和按需绘制。Three.js 模块负责几何、材质、相机拖动、缩放与拾取。相机拖动和逐帧数据留在渲染层。保留 WebGPU 优先和 DPR 上限 2。
-- **列表页不加载 3D**：首页只列门店入口（名称 + 平面/模型/编辑三个链接），组件库与产品库的卡片是静态规格块（类别 / 尺寸 / 引用处数）。3D 只在「点开卡片后的详情弹窗」里渲染，一次只跑一个渲染上下文——几十张卡各开一个 WebGPU 设备代价过高。
+- **列表页不加载 3D，但要有缩略图**：卡片显示**预生成的静态 WebP**（`data/thumbnails/`），不是实时渲染。3D 只在「点开卡片后的详情弹窗」里渲染，一次只跑一个上下文——几十张卡各开一个 WebGPU 设备代价过高。
+- 缩略图由 `node scripts/build-thumbnails.mjs`（`npm run thumbnails`）生成：用无头 Chrome 打开现成的预览页截图（门店 `&store-preview`、组件 `&component-preview=<id>`、商品 `&product-preview=<id>`），640×400 WebP，26 张共约 120KB。
+  - **改完数据要重跑**，否则卡片还是旧图；`--only stores|components|products` 可只生成一类（不会误删其它类）。
+  - 只有 4 个商品有 3D 模型（`productModelOptions.ts` 的 `modelIds`），其余 6 个没有可截的东西，卡片回退成文字块——这是刻意的，不要给它们伪造图片。
+  - 图片**要提交进仓库**：构建时通过 `import.meta.glob('../../data/thumbnails/*.webp', {query:'?url'})` 取哈希后的 URL，CI 里没有浏览器可生成。
 - 组件详情用 iframe 打开 `?page=model&store=<店>&component-preview=<组件ID>`，详情里可拖动旋转、调配色；首页与列表页现在没有任何 iframe/canvas。
 - 保留 SQLite 读取、草稿保存与发布流程（含 `fixtures` 与 `component_usage` 的草稿写入）。涉及共享场景或布局时，验收完整模型、平面图、首页列表入口、组件库/产品库卡片（应为静态、无 3D）、以及详情弹窗里的 3D 预览。分别记录构建和浏览器实测结果。
 

@@ -84,12 +84,14 @@ for (let i = 0; i < 3; i++) {
 const cards = await evalJs(`JSON.stringify({
   cards: document.querySelectorAll('.component-card').length,
   threeD: document.querySelectorAll('.component-card iframe, .component-card canvas').length,
-  staticBlocks: document.querySelectorAll('.card-preview--static').length,
+  images: document.querySelectorAll('.component-card .card-preview--thumb img').length,
+  imagesLoaded: [...document.querySelectorAll('.component-card .card-preview--thumb img')]
+    .filter(img => img.naturalWidth > 0).length,
 })`).then(JSON.parse);
 check('组件库列表不加载 3D', cards.cards > 0 && cards.threeD === 0,
   `${cards.cards} 张卡，3D 元素 ${cards.threeD} 个`);
-check('组件库卡片是静态规格块', cards.staticBlocks === cards.cards,
-  `${cards.staticBlocks}/${cards.cards}`);
+check('组件库卡片有静态缩略图', cards.images === cards.cards && cards.imagesLoaded === cards.cards,
+  `${cards.imagesLoaded}/${cards.images} 张已加载`);
 
 // 组件详情与交互预览曾因缺少 import（useRef/previewUrl/useState）而崩溃，回归必须覆盖到
 await send('Page.navigate', {url: BASE + '/?page=catalog'});
@@ -119,8 +121,14 @@ check('组件详情里才有 3D 预览', detailThree.frames > 0 && detailThree.s
 // 首页只列门店入口，不内嵌 3D
 await send('Page.navigate', {url: BASE + '/'});
 await sleep(3000);
-const homeFrames = await evalJs(`document.querySelectorAll('.stores iframe').length`);
-check('首页不内嵌 3D 预览', homeFrames === 0, `iframe ${homeFrames} 个`);
+const home = await evalJs(`JSON.stringify({
+  frames: document.querySelectorAll('.stores iframe, .stores canvas').length,
+  images: document.querySelectorAll('.stores .store-thumb img').length,
+  loaded: [...document.querySelectorAll('.stores .store-thumb img')].filter(img => img.naturalWidth > 0).length,
+})`).then(JSON.parse);
+check('首页不内嵌 3D 预览', home.frames === 0, `iframe/canvas ${home.frames} 个`);
+check('首页门店卡有缩略图', home.images > 0 && home.loaded === home.images,
+  `${home.loaded}/${home.images} 张已加载`);
 
 const failed = results.filter(ok => !ok).length;
 console.log(`\n结果：${results.length - failed}/${results.length} 通过`);

@@ -26,12 +26,31 @@
       border-radius: .75rem;
       background: #fffdf6;
     }
-    .store-hint {
-      margin: .15rem 0 .5rem;
-      color: #64796d;
-      font-size: .88rem;
+    /* 门店卡片的静态缩略图（预生成 WebP），点图直接进模型页。 */
+    .store-thumb {
+      display: block;
+      aspect-ratio: 16 / 10;
+      /* 门店少时 16:10 会很高，卡住上限让多个门店不至于把首页拉成瀑布。 */
+      max-height: 24rem;
+      background: #f0f1e8;
+      border-bottom: 1px solid #dfe4d7;
+      overflow: hidden;
+    }
+    .store-thumb img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .store-thumb-empty {
+      display: grid;
+      place-items: center;
+      height: 100%;
+      color: #7d8f83;
+      font-size: .85rem;
     }
     .store-details {
+      padding-block: .7rem .85rem;
       display: flex;
       flex-wrap: wrap;
       align-items: center;

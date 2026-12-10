@@ -92,6 +92,18 @@ export function showDataError(error) {
   document.body.prepend(message);
 }
 
+/** 门店清单（名称 + 分片名）：首页要用分片名找对应缩略图。 */
+export async function listStoreEntries(): Promise<{name: string; file: string}[]> {
+  const index = await loadIndex();
+  if (index?.stores) return index.stores.map(store => ({name: store.name, file: store.file}));
+  const database = await openDatabase();
+  try {
+    return rows(database, 'SELECT name FROM stores ORDER BY name').map(([name]) => ({name, file: ''}));
+  } finally {
+    database.close();
+  }
+}
+
 export async function listStores() {
   const index = await loadIndex();
   if (index?.stores) return index.stores.map(store => store.name);

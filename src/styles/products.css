@@ -17,3 +17,18 @@
 .product-name:hover { background: transparent; text-decoration: underline; text-underline-offset: .2em; }
 .card-model .product-viewport { position: absolute; inset: 0; height: auto; min-height: 0; margin: 0; border-radius: 0; }
 .card-model-status { z-index: 1; pointer-events: none; text-align: center; }
+
+/* 缩略图生成模式：?page=products&product-preview=<id>，只留画布，满屏。 */
+.product-preview body { margin: 0; overflow: hidden; }
+.product-preview-only { position: fixed; inset: 0; }
+.product-preview-only > p[role="status"] { padding: 1rem; }
+/* .product-viewport 平时是固定高度的卡片区，这里要铺满视口，否则截图会留白边。 */
+.product-preview .product-viewport {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}

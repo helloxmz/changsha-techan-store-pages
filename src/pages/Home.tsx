@@ -1,11 +1,12 @@
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {listStores, readDraft, discardDraft, publishDatabase} from '../data/readData';
+import {listStoreEntries, readDraft, discardDraft, publishDatabase} from '../data/readData';
+import {storeThumbnail} from '../lib/previewUrls';
 import '../styles/home.css';
 import '../lib/dev-guard';
 
 function Home() {
-  const [stores, setStores] = useState([]);
+  const [stores, setStores] = useState<{name: string; file: string}[]>([]);
   const [ready, setReady] = useState(false);
   const [draft, setDraft] = useState(() => Boolean(readDraft()));
   const [file, setFile] = useState<File | null>(null);
@@ -17,9 +18,9 @@ function Home() {
   useEffect(() => {
     let active = true;
     const refreshDraft = () => setDraft(Boolean(readDraft()));
-    listStores().then(names => {
+    listStoreEntries().then(entries => {
       if (active) {
-        setStores(names);
+        setStores(entries);
         setReady(true);
       }
     }, error => {
@@ -77,13 +78,19 @@ function Home() {
       <p><a href="?page=catalog">门店组件库 <span aria-hidden="true">→</span></a> <a href="?page=products">产品组件库 <span aria-hidden="true">→</span></a></p>
     </header>
     <section className="stores" aria-label="门店列表">
-      {stores.map((name, index) => {
+      {stores.map(({name, file}, index) => {
         const query = '?store=' + encodeURIComponent(name);
-        // 首页只列门店入口，不内嵌 3D：进模型页才加载渲染器与模型。
+        const thumbnail = storeThumbnail(file);
+        // 卡片用预生成的静态缩略图（脚本 scripts/build-thumbnails.mjs），
+        // 不内嵌 3D：进模型页才加载渲染器与模型。
         return <article key={name}>
+          <a className="store-thumb" href={query + '&page=model'} tabIndex={-1} aria-hidden="true">
+            {thumbnail
+              ? <img src={thumbnail} alt="" loading="lazy" decoding="async" />
+              : <span className="store-thumb-empty">暂无缩略图</span>}
+          </a>
           <div className="store-details">
             <h2 id={'store-' + index}>{name}</h2>
-            <p className="store-hint">3D 模型与平面图在进入后加载。</p>
             <nav aria-labelledby={'store-' + index}>
               <a href={query + '&page=plan'}>平面设计 <span aria-hidden="true">→</span></a>
               <a className="model" href={query + '&page=model'}>完整 3D 模型 <span aria-hidden="true">→</span></a>

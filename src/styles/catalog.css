@@ -89,8 +89,41 @@ input[type="color"] { width: 3rem; padding: .24rem; }
 }
 /* 静态块只有三行字，不需要 1:1 那么高：扁一点，一屏能多放一行卡片。
    选择器要和 `.card--preview > .card-preview` 同级同权重才盖得住。 */
-.card--preview > .card-preview--static { aspect-ratio: 16 / 10; }
+.card--preview > .card-preview--static,
+.card--preview > .card-preview--thumb { aspect-ratio: 16 / 10; }
 .card-preview--static:hover { background: #eaeee1; }
+
+/* 静态缩略图卡片：图铺满预览区，右下角一个小标签说明引用情况。
+   图片由 scripts/build-thumbnails.mjs 预生成，列表里只有 <img>。 */
+.card-preview--thumb {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: #f3f4eb;
+  cursor: pointer;
+  overflow: hidden;
+}
+.card-preview--thumb > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform .25s ease;
+}
+.card-preview--thumb:hover > img { transform: scale(1.03); }
+.card-preview--thumb:focus-visible { outline: 2px solid #254b3c; outline-offset: -2px; }
+.card-preview-tag {
+  position: absolute;
+  right: .4rem;
+  bottom: .4rem;
+  padding: .12rem .42rem;
+  border-radius: .3rem;
+  background: rgba(37, 75, 60, .82);
+  color: #f7f5ea;
+  font-size: .72rem;
+  line-height: 1.5;
+  pointer-events: none;
+}
 .card-preview--static:focus-visible { outline: 2px solid #254b3c; outline-offset: -2px; }
 .card-preview-kind { font-size: .82rem; font-weight: 650; letter-spacing: .02em; }
 .card-preview-spec { font-size: .95rem; font-variant-numeric: tabular-nums; color: #234638; }

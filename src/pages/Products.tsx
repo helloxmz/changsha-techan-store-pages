@@ -4,6 +4,7 @@ import type {Product} from '../types';
 import {createRoot} from 'react-dom/client';
 import {loadProducts, showDataError} from '../data/readData';
 import {modelIds} from '../domain/products/productModelOptions';
+import {productThumbnail} from '../lib/previewUrls';
 import '../styles/catalog.css';
 import '../styles/products.css';
 
@@ -74,12 +75,17 @@ function ProductList({products}: {products: Product[]}) {
       </div>
       <ul id="catalog" aria-label="产品组件列表">{matches.map(product => <li key={product.id}>
         <article className="card card--preview product-card">
-          {/* 列表不加载 3D：几十张卡各开一个 WebGPU 上下文太重，3D 只在详情弹窗里跑。 */}
-          <button className="card-preview card-preview--static" type="button" aria-haspopup="dialog"
+          {/* 列表只加载预生成的静态缩略图，不挂 3D；3D 在详情弹窗里跑。 */}
+          <button className="card-preview card-preview--thumb" type="button" aria-haspopup="dialog"
             onClick={() => setPreview(product)} aria-label={'查看 ' + product.name + ' 的详情'}>
-            <span className="card-preview-kind">{product.category}</span>
-            <span className="card-preview-spec">{product.form || '规格待补录'}</span>
-            <span className="card-preview-hint">{modelIds.has(product.id) ? '详情可拖动旋转 3D' : '暂无 3D 模型'}</span>
+            {productThumbnail(product.id)
+              ? <img src={productThumbnail(product.id) as string} alt={`${product.name} 缩略图`}
+                loading="lazy" decoding="async" />
+              : <>
+                <span className="card-preview-kind">{product.category}</span>
+                <span className="card-preview-spec">{product.form || '规格待补录'}</span>
+              </>}
+            {productThumbnail(product.id) && <span className="card-preview-tag">{product.form || product.category}</span>}
           </button>
           <footer className="card-caption">
             <button className="name product-name" type="button" aria-haspopup="dialog" onClick={() => setPreview(product)}>
@@ -94,6 +100,24 @@ function ProductList({products}: {products: Product[]}) {
   </main>;
 }
 
+/** 缩略图生成用：?page=products&product-preview=<id> 只渲染这一个商品的 3D，不带页面外壳。 */
+function ProductPreviewOnly({products, id}) {
+  const product = products.find(item => item.id === id);
+  if (!product) return <p role="alert">找不到商品 {id}。</p>;
+  return <div className="product-preview-only">
+    <Suspense fallback={<p role="status">正在加载 3D 模型…</p>}>
+      {/* compact：不渲染"重置视角"等控件，截图里只留模型 */}
+      <ProductPreview product={product} compact />
+    </Suspense>
+  </div>;
+}
+
+const previewId = new URLSearchParams(location.search).get('product-preview');
+if (previewId) document.documentElement.classList.add('product-preview');
+
 loadProducts()
-  .then(items => createRoot(document.getElementById('app')).render(<ProductList products={items} />))
+  .then(items => createRoot(document.getElementById('app')).render(
+    previewId
+      ? <ProductPreviewOnly products={items} id={previewId} />
+      : <ProductList products={items} />))
   .catch(showDataError);
