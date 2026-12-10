@@ -908,6 +908,19 @@ export function renderStoreModel({
     if (history.length > 60) history.shift();
     future.length = 0;
     syncHistoryState();
+    pruneRemovedFixtures();
+  }
+
+  // 已删构件只在「还可能被撤销回来」时才需要保留。历史裁掉 60 步之后，
+  // 再从 fixtures 里清掉这些不可达的条目，否则一次长会话会一直累积。
+  function pruneRemovedFixtures() {
+    const reachable = new Set<string>();
+    for (const snapshot of [...history, ...future]) {
+      for (const item of snapshot) if (!item.removed) reachable.add(item.id);
+    }
+    for (const f of storeData.fixtures) if (!f.removed) reachable.add(f.id);
+    const kept = storeData.fixtures.filter(f => !f.removed || reachable.has(f.id));
+    if (kept.length !== storeData.fixtures.length) storeData.fixtures = kept;
   }
   function restoreSnapshot(snapshot: ReturnType<typeof fixtureSnapshot>) {
     const saved = new Map(snapshot.map(item => [item.id, item]));
