@@ -30,10 +30,13 @@ export function buildSnapshot(databasePath = DATABASE, bytes) {
   const database = new DatabaseSync(databasePath, {readOnly: true});
   try {
     const all = (sql, ...params) => database.prepare(sql).all(...params);
+    // 索引只留「门店清单 + 库指纹」：首页和任何门店页都要它，但它不该随数据变大。
     const index = {
-      version: 2,
+      version: 3,
       dbHash: bytes ? hashBytes(bytes) : '',
       stores: [],
+    };
+    const common = {
       // 字段语义与 src/data/readData.ts 的 parseComponent 保持一致
       components: all('SELECT data, base_elevation, collision, wall_finish FROM components ORDER BY position')
         .map(row => ({
@@ -42,12 +45,12 @@ export function buildSnapshot(databasePath = DATABASE, bytes) {
           collision: Number(row.collision) !== 0,
           wallFinish: Number(row.wall_finish) !== 0,
         })),
-      products: all('SELECT id, name, category, form FROM products ORDER BY position, rowid'),
       presets: all('SELECT data FROM finish_presets ORDER BY position, id').map(row => JSON.parse(row.data)),
-      // 跨店用量（组件用在哪些门店）只有构件名，很小，放索引里让组件库一次拿全。
+      products: all('SELECT id, name, category, form FROM products ORDER BY position, rowid'),
+      // 跨店用量只有构件名：只有组件库页需要，单独一个文件。
       usage: {},
     };
-    const known = new Set(index.components.map(component => component.id));
+    const known = new Set(common.components.map(component => component.id));
     const stores = {};
     all('SELECT name, layout FROM stores ORDER BY name').forEach((row, position) => {
       const file = `store-${position + 1}.json`;
@@ -57,10 +60,10 @@ export function buildSnapshot(databasePath = DATABASE, bytes) {
       index.stores.push({name: row.name, file, fixtures: fixtures.length});
       for (const fixture of fixtures) {
         if (!fixture.componentId || !known.has(fixture.componentId)) continue;
-        ((index.usage[fixture.componentId] ??= {})[row.name] ??= []).push(fixture.name ?? fixture.id);
+        ((common.usage[fixture.componentId] ??= {})[row.name] ??= []).push(fixture.name ?? fixture.id);
       }
     });
-    return {index, stores};
+    return {index, common, stores};
   } finally {
     database.close();
   }
@@ -69,19 +72,21 @@ export function buildSnapshot(databasePath = DATABASE, bytes) {
 /** 重新生成快照文件（索引 + 每店一份，并清掉不再使用的旧分片）。 */
 export async function writeSnapshot(databasePath = DATABASE, dir = SNAPSHOT_DIR) {
   const bytes = new Uint8Array(await readFile(databasePath));
-  const {index, stores} = buildSnapshot(databasePath, bytes);
+  const {index, common, stores} = buildSnapshot(databasePath, bytes);
   await mkdir(dir, {recursive: true});
   let written = 0;
-  for (const [file, payload] of Object.entries(stores)) {
+  const write = async (file, payload) => {
     const json = JSON.stringify(payload);
     await writeFile(resolve(dir, file), json);
     written += json.length;
-  }
-  const indexJson = JSON.stringify(index);
-  await writeFile(resolve(dir, 'index.json'), indexJson);
-  written += indexJson.length;
+  };
+  // 公共定义按页面需要各自成文件：门店页不必为商品/跨店用量买单。
+  for (const [key, payload] of Object.entries(common)) await write(`${key}.json`, payload);
+  for (const [file, payload] of Object.entries(stores)) await write(file, payload);
+  await write('index.json', index);
   // 门店删掉后残留的分片要清掉，否则会一直躺在 dist 里。
-  const keep = new Set(['index.json', ...Object.keys(stores)]);
+  const keep = new Set(['index.json',
+    ...Object.keys(common).map(key => `${key}.json`), ...Object.keys(stores)]);
   for (const file of await readdir(dir)) {
     if (!keep.has(file)) await unlink(resolve(dir, file));
   }

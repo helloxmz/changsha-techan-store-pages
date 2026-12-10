@@ -9,6 +9,9 @@ import {refreshSnapshot} from './scripts/build-data-snapshot.mjs';
 export default defineConfig({
   base: './',
   build: {
+    // 快照分片必须各自成为独立文件：小于 4KB 的 JSON 默认会被内联成 data URI
+    // 塞进 JS 包，那就变成"不管用不用都下载"，正好抵消按页面拆分。
+    assetsInlineLimit: file => (file.endsWith('.json') ? false : undefined),
     rollupOptions: {
       input: resolve('index.html'),
     },

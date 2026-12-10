@@ -14,29 +14,46 @@ function loadSqlJs() {
 
 let loadedBytes;
 
-// 只读快照：拆成「全局索引 + 每店一份」，打开某家店只下载那一家。
-// 快照是 SQLite 的派生产物（见 scripts/build-data-snapshot.mjs），
-// 没有本地草稿时用它出首屏，省掉 688KB 的 wasm，也不用整库。
-const snapshotIndexUrl = new URL('../../data/snapshot/index.json', import.meta.url);
-// 每店分片的文件名由构建脚本生成，运行时才知道 → 用 glob 拿到它们打包后的 URL。
-const storeFileUrls = import.meta.glob('../../data/snapshot/store-*.json', {
+// 只读快照：索引 + 公共定义 + 每店一份，按页面实际需要分别加载。
+// - index.json      门店清单 + 库指纹（132 字节级，任何页面都要）
+// - components.json 组件定义（任何门店页都要：解析标准规格）
+// - presets.json    配色方案（只有模型页要）
+// - products.json   商品清单（只有产品库要）
+// - usage.json      跨店用量（只有组件库要）
+// - store-<n>.json  该店 layout + fixtures（只下你在看的那一家）
+const snapshotFiles = import.meta.glob('../../data/snapshot/*.json', {
   query: '?url', import: 'default', eager: true,
 }) as Record<string, string>;
 let indexPath;
 let indexPromise;
 
-function loadIndex() {
-  indexPromise ??= fetch(snapshotIndexUrl)
+function snapshotUrl(file) {
+  return snapshotFiles['../../data/snapshot/' + file] ?? null;
+}
+
+function readSnapshot(file) {
+  const url = snapshotUrl(file);
+  if (!url) return Promise.resolve(null);
+  return fetch(url)
     .then(response => (response.ok ? response.json() : null))
-    .then(index => {
-      indexPath = index;
-      return index;
-    })
     .catch(error => {
-      console.warn('只读快照不可用，回退到 SQLite。', error);
+      console.warn(`只读快照 ${file} 不可用。`, error);
       return null;
     });
+}
+
+function loadIndex() {
+  indexPromise ??= readSnapshot('index.json').then(index => {
+    indexPath = index;
+    return index;
+  });
   return indexPromise;
+}
+
+const cache = new Map();
+function loadPart(file) {
+  if (!cache.has(file)) cache.set(file, readSnapshot(file));
+  return cache.get(file);
 }
 
 const storePromises = new Map();
@@ -46,11 +63,7 @@ function loadStoreSnapshot(storeName) {
   if (!storePromises.has(storeName)) {
     const promise = loadIndex().then(index => {
       const entry = index?.stores?.find(store => store.name === storeName);
-      const url = entry && storeFileUrls['../../data/snapshot/' + entry.file];
-      if (!url) return null;
-      return fetch(url)
-        .then(response => (response.ok ? response.json() : null))
-        .catch(() => null);
+      return entry ? readSnapshot(entry.file) : null;
     });
     storePromises.set(storeName, promise);
   }
@@ -81,7 +94,7 @@ export function showDataError(error) {
 
 export async function listStores() {
   const index = await loadIndex();
-  if (index) return index.stores.map(store => store.name);
+  if (index?.stores) return index.stores.map(store => store.name);
   const database = await openDatabase();
   try {
     return rows(database, 'SELECT name FROM stores ORDER BY name').map(([name]) => name);
@@ -92,8 +105,8 @@ export async function listStores() {
 
 // 商品清单存在 products 表里，不再写在 JS 里。
 export async function loadProducts() {
-  const index = await loadIndex();
-  if (index) return index.products;
+  const products = await loadPart('products.json');
+  if (products) return products;
   const database = await openDatabase();
   return rows(database,
     'SELECT id, name, category, form FROM products ORDER BY position, rowid')
@@ -123,42 +136,61 @@ function usageFor(storeName, fixtures, componentIds) {
   return usage;
 }
 
-/** 用「索引 + 该店分片 + 本地草稿补丁」拼出 DesignData；缺数据返回 null（调用方回退 SQLite）。 */
-async function designFromSnapshot(storeName?: string): Promise<DesignData | null> {
+export interface LoadDesignOptions {
+  /** 要不要配色方案：只有模型页需要（3.5KB），平面图不需要。 */
+  presets?: boolean;
+  /** 要不要跨店用量：只有组件库需要。 */
+  usage?: boolean;
+}
+
+/** 用「索引 + 该店分片 + 公共定义 + 本地草稿补丁」拼出 DesignData；缺数据返回 null。 */
+async function designFromSnapshot(storeName?: string, options: LoadDesignOptions = {}): Promise<DesignData | null> {
   const index = await loadIndex();
   if (!index?.stores) return null;
-  const previewStore = index.stores[0]?.name;
-  const componentIds = new Set((index.components ?? []).map(component => component.id));
-  const draft = readDraft();
-  const draftFor = name => draft?.stores?.[name];
+  const components = await loadPart('components.json');
+  if (!Array.isArray(components)) return null;
+  const wantPresets = options.presets ?? Boolean(storeName);
+  const wantUsage = options.usage ?? !storeName;
 
-  // 组件清单：草稿里的 style 覆盖叠到索引上，组件库与场景都读到最新样式。
-  const componentCatalog = (index.components ?? []).map(component => {
+  const previewStore = index.stores[0]?.name;
+  const componentIds = new Set(components.map(component => component.id));
+  const draft = readDraft();
+
+  // 组件清单：草稿里的 style 覆盖叠上去，组件库与场景都读到最新样式。
+  const componentCatalog = components.map(component => {
     const style = draft?.componentStyles?.[component.id];
     return style ? {...component, style: {...component.style, ...style}} : component;
   });
 
   let storeData;
-  const patch = draftFor(storeName);
   if (storeName) {
     const storeFile = await loadStoreSnapshot(storeName);
     if (!storeFile) return null;
+    const patch = draft?.stores?.[storeName];
     storeData = {...storeFile.layout, fixtures: patch?.fixtures ?? storeFile.fixtures};
   }
 
-  // 用量：默认取索引里的跨店聚合；当前店有草稿时用草稿重算这一家。
-  const componentUsage = {...(index.usage ?? {})};
-  if (storeName && patch?.fixtures) {
-    for (const perStore of Object.values(componentUsage)) {
-      delete (perStore as Record<string, string[]>)[storeName];
+  let componentUsage = {};
+  if (wantUsage) {
+    const usage = await loadPart('usage.json');
+    componentUsage = {...(usage ?? {})};
+    // 当前店有草稿时用草稿重算这一家，组件库里的"用在哪些门店"才准。
+    const patch = storeName ? draft?.stores?.[storeName] : null;
+    if (storeName && patch?.fixtures) {
+      for (const perStore of Object.values(componentUsage)) {
+        delete (perStore as Record<string, string[]>)[storeName];
+      }
+      Object.assign(componentUsage, usageFor(storeName, patch.fixtures, componentIds));
     }
-    Object.assign(componentUsage, usageFor(storeName, patch.fixtures, componentIds));
   }
 
-  // 配色：草稿里新增/修改的预设按 style.id 覆盖。
-  const presets = new Map((index.presets ?? []).map(preset => [preset.style?.id, preset]));
-  for (const preset of draft?.presets ?? []) presets.set(preset.style.id, preset);
-  const finishPresets = [...presets.values()].filter(Boolean).map(preset => validateFinishPreset(preset));
+  let finishPresets: Record<string, unknown>[] = [];
+  if (wantPresets) {
+    const base = (await loadPart('presets.json')) ?? [];
+    const presets = new Map(base.map(preset => [preset.style?.id, preset]));
+    for (const preset of draft?.presets ?? []) presets.set(preset.style.id, preset);
+    finishPresets = [...presets.values()].filter(Boolean).map(preset => validateFinishPreset(preset) as Record<string, unknown>);
+  }
 
   return {
     previewStore,
@@ -169,10 +201,10 @@ async function designFromSnapshot(storeName?: string): Promise<DesignData | null
   };
 }
 
-export async function loadDesign(storeName?: string): Promise<DesignData> {
-  // 快照可用时（绝大多数情况）走「索引 + 该店分片 + 草稿补丁」：
+export async function loadDesign(storeName?: string, options: LoadDesignOptions = {}): Promise<DesignData> {
+  // 快照可用时走「索引 + 该店分片 + 需要的公共定义 + 草稿补丁」：
   // 不下载 sqlite，也不需要 688KB 的 wasm。
-  const design = await designFromSnapshot(storeName).catch(error => {
+  const design = await designFromSnapshot(storeName, options).catch(error => {
     console.warn('只读快照不可用，回退到 SQLite。', error);
     return null;
   });

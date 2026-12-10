@@ -151,11 +151,23 @@ Three.js 核心库和新增 addon 使用同一版本。所有新增或修改的 
 
 ### 只读快照与草稿（首屏优化，都不是数据来源）
 
-**快照拆成「索引 + 每店一份」**：`data/snapshot/index.json`（门店清单、组件、商品、配色、跨店用量、`dbHash`）+ `data/snapshot/store-<n>.json`（该店 `layout` + `fixtures`）。打开某家店只下载索引和那一家，访客开销与门店总数解耦。
+**快照按用途拆成独立文件**：打开一家店只下载「这家店的数据 + 该页真正需要的公共定义」，不会下别家店的。
+
+| 文件 | 内容 | 谁需要 |
+| --- | --- | --- |
+| `snapshot/index.json` | 门店清单（名称 + 分片名）、`dbHash` | 所有页面（约 130 字节） |
+| `snapshot/store-<n>.json` | 该店 `layout` + `fixtures` | 只有打开这家店时（约 8KB） |
+| `snapshot/components.json` | 组件定义（解析标准规格要用） | 任何门店页、组件库 |
+| `snapshot/presets.json` | 配色方案 | 只有模型页（`loadDesign` 的 `presets: true`） |
+| `snapshot/products.json` | 商品清单 | 只有产品库 |
+| `snapshot/usage.json` | 跨店用量（组件用在哪些门店） | 只有组件库 |
 
 - 生成：`node scripts/build-data-snapshot.mjs`；已接进 `vite.config.js`（dev 启动、`vite build`、写回数据库之后都会重跑）。目录在 `.gitignore` 里，**不要手改、不要提交**。
-- 读取：`src/data/readData.ts` 的 `listStores` / `loadProducts` / `loadDesign` 优先用快照；快照缺失时回退 sql.js + sqlite。
-- 每店分片是运行时才知道的文件名，用 `import.meta.glob('../../data/snapshot/store-*.json', {query:'?url'})` 拿打包后的 URL。
+- **JSON 必须各自成文件**：`vite.config.js` 里 `assetsInlineLimit` 对 `.json` 返回 false，否则小于 4KB 的分片会被内联成 data URI 塞进 JS 包，等于"不用也下载"，拆分就白做了。
+- 分片文件名运行期才知道，用 `import.meta.glob('../../data/snapshot/*.json', {query:'?url', import:'default'})` 取打包后的 URL。
+- `loadDesign(storeName, {presets, usage})` 控制要不要附带公共定义：平面图传 `{presets: false}`（省 3.5KB），组件库不传 `storeName` 时自动只要 `usage`。
+- 实测（生产构建、禁用缓存）：开原店只下 `store-2.json`、开 B 店只下 `store-1.json`，互不下载；模型页数据总量约 6KB（gzip）。
+- 仍然每页都要下的公共件是 `index` + `components`（组件定义是解析构件的必需品），随组件库规模增长、与门店数无关。
 
 **草稿是增量 JSON（v2），不再是整库 base64**：
 
