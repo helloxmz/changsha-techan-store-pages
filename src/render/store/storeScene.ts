@@ -684,9 +684,11 @@ export function renderStoreModel({
     }
   }
 
-  // 视野下限要按「真正要装下的东西」算：门店轮廓 + 所有构件（招牌在门头外侧，
-  // 只按门店轮廓取景会把它裁掉，手机竖屏尤其明显）。
-  function contentHalfSpan() {
+  // 视野下限：按「当前视角下内容实际占多大」反算需要的垂直跨度。
+  // 不能用"半对角线 ÷ 宽高比"——竖屏时那样会把画面缩得过小（模型只占一半宽）。
+  // 正确做法是把内容角点投到相机的屏幕平面上：right/up 两个方向的投影极值
+  // 就是需要的半宽/半高，再按画布宽高比换算成垂直跨度。
+  function contentFrame(angleValue, elevationValue) {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     const add = (x, y) => {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -699,11 +701,24 @@ export function renderStoreModel({
       add(f.x, f.y);
       add(f.x + (f.w || 0), f.y + (f.d || 0));
     }
-    if (!Number.isFinite(minX)) return 0;
-    // 半对角线（米）：斜视下水平/垂直两个方向都要装得下，用对角线最稳
-    const halfX = (maxX - minX) / 2 / storeData.scale.x;
-    const halfY = (maxY - minY) / 2 / storeData.scale.y;
-    return Math.hypot(halfX, halfY);
+    if (!Number.isFinite(minX)) return null;
+    // 平面坐标 → 世界（米）。y 方向是进深，落在世界 Z 上。
+    const toWorld = (px, py) => new THREE.Vector3(
+      (px - plan.ORIGIN.x) / storeData.scale.x, 0, (py - plan.ORIGIN.y) / storeData.scale.y);
+    // 相机基向量（与 draw() 里一致：从 18 距离看向 target）
+    const dir = new THREE.Vector3(
+      Math.cos(elevationValue) * Math.sin(angleValue),
+      Math.sin(elevationValue),
+      Math.cos(elevationValue) * Math.cos(angleValue));
+    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
+    const up = new THREE.Vector3().crossVectors(dir, right).normalize();
+    let halfW = 0, halfH = 0;
+    for (const [px, py] of [[minX, minY], [minX, maxY], [maxX, minY], [maxX, maxY]]) {
+      const p = toWorld(px, py);
+      halfW = Math.max(halfW, Math.abs(p.dot(right)));
+      halfH = Math.max(halfH, Math.abs(p.dot(up)));
+    }
+    return {halfW, halfH};
   }
 
   // 第 5 位 fitAll：这个视角是否要"装下全店（含门头外的招牌）"。
@@ -822,9 +837,12 @@ export function renderStoreModel({
     // 竖屏时水平视野 = span × (w/h)，所以垂直 span 至少要 2×半对角 / 宽高比。
     // 原来的常量 4.8 是按本店门店轮廓估的，装不下门头外的招牌（实测手机端差 0.2 m 就被裁）。
     if (views[view]?.[4]) {
-      const radius = contentHalfSpan();
+      const frame = contentFrame(angle, elevation);
       const ratio = host.clientWidth / host.clientHeight || 1;
-      const needed = radius > 0 ? (radius * 2 * 1.04) / Math.min(1, ratio) : 4.8;
+      // 垂直跨度要同时满足：装下内容高度，以及 内容宽度 / 宽高比
+      const needed = frame
+        ? Math.max(frame.halfH * 2, (frame.halfW * 2) / ratio) * 1.06
+        : 4.8;
       span = Math.max(span, needed);
     }
     controls.update({view});
