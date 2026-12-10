@@ -362,39 +362,67 @@ export function loadScript(url) {
   });
 }
 
-export async function openPreferences() {
-  const SQL = await loadSqlJs();
-  const storageKey = 'changsha-store:preferences.sqlite';
-  const legacyKey = 'changsha-store:model-toolbar:v1';
-  let database;
+// 界面偏好只是视角/配色/图层这几个字段，存 JSON 就够。
+// 以前存成 sqlite，每次打开模型页都要因此下载 688KB 的 sql.js wasm，
+// 把快照优化省下的首屏开销又花了回去。
+const preferencesKey = 'changsha-store:preferences.json';
+const legacyPreferencesKey = 'changsha-store:model-toolbar:v1';
+const legacySqlitePreferencesKey = 'changsha-store:preferences.sqlite';
+
+// 从旧 sqlite 存储里尽力捞出 JSON（sqlite 会把 TEXT 原样存在页里）。
+// 只为迁移用一次，捞不到就丢弃，绝不为了迁移去加载 wasm。
+function extractJsonObject(text, from) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = from; i < text.length; i++) {
+    const char = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '{') depth++;
+    else if (char === '}' && --depth === 0) return text.slice(from, i + 1);
+  }
+  return null;
+}
+
+function readLegacyPreferences() {
   try {
-    const saved = localStorage.getItem(storageKey);
-    if (saved) database = new SQL.Database(Uint8Array.from(atob(saved), char => char.charCodeAt(0)));
+    const legacy = localStorage.getItem(legacyPreferencesKey);
+    if (legacy) {
+      localStorage.removeItem(legacyPreferencesKey);
+      return JSON.parse(legacy);
+    }
+    const blob = localStorage.getItem(legacySqlitePreferencesKey);
+    if (!blob) return undefined;
+    const text = atob(blob);
+    const at = text.indexOf('{"palette"');
+    const json = at >= 0 ? extractJsonObject(text, at) : null;
+    localStorage.removeItem(legacySqlitePreferencesKey);
+    return json ? JSON.parse(json) : undefined;
   } catch {
-    // Use a fresh database when browser storage is unavailable or corrupt.
+    return undefined;
   }
-  database ??= new SQL.Database();
-  database.run('CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-  function save(value) {
-    database.run('INSERT OR REPLACE INTO preferences VALUES (?, ?)', ['model-toolbar', JSON.stringify(value)]);
-    const bytes = database.export();
-    localStorage.setItem(storageKey, btoa(Array.from(bytes, byte => String.fromCharCode(Number(byte))).join('')));
-  }
+}
+
+export async function openPreferences() {
   let settings;
   try {
-    const [[value] = []] = rows(database, 'SELECT value FROM preferences WHERE key = ?', ['model-toolbar']);
-    if (value) {
-      settings = JSON.parse(value);
-    } else {
-      const legacy = localStorage.getItem(legacyKey);
-      if (legacy) {
-        settings = JSON.parse(legacy);
-        save(settings);
-        localStorage.removeItem(legacyKey);
-      }
-    }
+    const stored = localStorage.getItem(preferencesKey);
+    settings = stored ? JSON.parse(stored) : readLegacyPreferences();
   } catch {
-    // Defaults remain available without persistent browser storage.
+    // 存储不可用或内容损坏时用默认值。
+  }
+  function save(value) {
+    try {
+      localStorage.setItem(preferencesKey, JSON.stringify(value));
+    } catch {
+      // 存储被禁用或写满时静默放弃。
+    }
   }
   return { settings, save };
 }

@@ -10,8 +10,11 @@
 import {DatabaseSync} from 'node:sqlite';
 import {readFile, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 
-const ROOT = resolve(new URL('..', import.meta.url).pathname);
+// 用 fileURLToPath 而不是 URL.pathname：pathname 是百分号编码的，
+// 仓库路径含中文（如「长沙特产店」）时会变成 %E9%95%BF… 导致 ENOENT。
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export const DATABASE = resolve(ROOT, 'data/store-design.sqlite');
 export const SNAPSHOT = resolve(ROOT, 'data/store-design.snapshot.json');
 

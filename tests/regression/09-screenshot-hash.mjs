@@ -21,6 +21,11 @@ ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id
 const send = (method, params = {}) => { const id = ++seq; ws.send(JSON.stringify({id, method, params})); return new Promise(r => pending.set(id, r)); };
 const evalJs = async (expression) => (await send('Runtime.evaluate', {expression, returnByValue: true})).result?.value;
 await send('Runtime.enable');
+// 先清本地草稿与相机/配色偏好再重载：共用浏览器配置里的残留（草稿、平移缩放）
+// 会让画面偏离基准，产生假失败。基准是在无草稿、默认视角下取的。
+await evalJs('localStorage.clear()');
+await send('Page.reload', {});
+await sleep(700);
 for (let i = 0; i < 80; i++) { if (await evalJs('window.__storeEditor?.getSnapshot?.().ready ?? false')) break; await sleep(250); }
 // 等首帧、品牌 logo 与阴影贴图落定
 await sleep(2500);

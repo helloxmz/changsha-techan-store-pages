@@ -187,8 +187,24 @@ export function renderStoreModel({
     }
     return item;
   }
+  // 同尺寸的立方体复用同一份几何：全场几百个 block 原本各建一份 BoxGeometry。
+  // 几何本身不会被单独修改（描边用的是独立的 EdgesGeometry），共享是安全的。
+  const boxGeometries = new Map();
+  const cachedBoxGeometries = new Set();
+  // 全场共用的贴图（木纹等）：释放某个构件的材质时绝不能把它们 dispose 掉。
+  const sharedTextures = new Set([woodGrain, worktopGrain]);
+  function boxGeometry(width, height, depth) {
+    const key = width.toFixed(4) + '|' + height.toFixed(4) + '|' + depth.toFixed(4);
+    let geometry = boxGeometries.get(key);
+    if (!geometry) {
+      geometry = new THREE.BoxGeometry(width, height, depth);
+      boxGeometries.set(key, geometry);
+      cachedBoxGeometries.add(geometry);
+    }
+    return geometry;
+  }
   function block(x,y,w,d,base,height,shade,parent=scene,info='',opacity=1) {
-    const item = mesh(new THREE.BoxGeometry(X(w+574),height,d/storeData.scale.y),color(shade,opacity),parent,info);
+    const item = mesh(boxGeometry(X(w+574),height,d/storeData.scale.y),color(shade,opacity),parent,info);
     item.position.set(X(x+w/2),base+height/2,Z(y+d/2));
     return item;
   }
@@ -240,8 +256,12 @@ export function renderStoreModel({
   const storageLayer = new THREE.Group();
   storageLayer.name = 'structure:storage';
   scene.add(storageLayer);
-  const buildStorage = (parent: any) =>
+  // createStorage 把几何直接画进 parent，返回值是量算数据而不是 Object3D，
+  // 所以这里不回传（StructureView 只挂载 Object3D）。
+  const buildStorage = (parent: any) => {
     createStorage({THREE, scene: parent, storeData, X, Z, block, mesh, color, fixture});
+    return null;
+  };
   const shopSign = createShopSign({THREE, scene, storeData, X, Z, block, mesh});
   const {signArt, signTexture, signPixelsPerMeter, titleStart} = shopSign;
 
@@ -428,6 +448,65 @@ export function renderStoreModel({
     lowerHeight, lowerDoors, block, cabinetFinishRoles, signArt, previewComponent,
     setCoolerLogo(callback) { drawCoolerLogo = callback; },
   });
+  function releaseIfReplayable(f: Fixture) {
+    if (!f.componentId || IMPERATIVE_KINDS.has(f.kind)) {
+      const group = fixtureGroups.get(f);
+      if (group) group.visible = false;
+      return;
+    }
+    disposeFixtureResources(f);
+  }
+
+  // 删除构件时真正释放 GPU 资源：几何、材质、画布贴图，以及各索引里的引用。
+  // 只释放「能按组件重新画出来」的构件，撤销时由 restoreSnapshot 重建；
+  // 岛台、小仓库、门头这些专属结构没有重放入口，保持原来的隐藏策略。
+  function disposeFixtureResources(f: Fixture) {
+    const group = fixtureGroups.get(f);
+    if (!group) return;
+    group.visible = false;
+    group.removeFromParent();
+    const freed = new Set();
+    group.traverse((item: any) => {
+      // 选中标记用的是共享的 markerGeometry / markerFill，删一个柜子不能把它们带走。
+      if (!item.isMesh || item.userData.noPick) return;
+      const geometry = item.geometry;
+      // 缓存复用的立方体几何和共享标记几何都归全场所有，不在这里释放。
+      if (geometry && !cachedBoxGeometries.has(geometry)
+        && geometry !== markerGeometry && geometry !== markerEdges) geometry.dispose();
+      const material = item.material;
+      if (!material || freed.has(material) || material === markerFill || material === markerLine) return;
+      const owners = materialOwners.get(material);
+      if (owners && owners.size > 1) {
+        // 还有别的构件用这份材质：只把它从本构件的归属里摘掉，不 dispose。
+        owners.delete(f);
+        return;
+      }
+      freed.add(material);
+      // 木纹等全局贴图不能跟着材质一起释放。
+      if (material.map && !sharedTextures.has(material.map)) material.map.dispose();
+      material.dispose();
+      materialOwners.delete(material);
+      finishMaterials.delete(material);
+    });
+    for (const [mesh, owner] of [...meshToFixture]) if (owner === f) meshToFixture.delete(mesh);
+    fixtureGroups.delete(f);
+    markerByFixture.delete(f);
+    catalogMeshes.delete(f);
+  }
+
+  // 撤销删除时按组件重新画一遍（删除已经释放了资源）。
+  function rebuildFixture(f: Fixture) {
+    if (fixtureGroups.has(f)) return;
+    drawCatalogFixtures([f]);
+    const group = wrapFixture(f);
+    if (group) fixtureLayer.add(group);
+    // 重建出来的是全新材质：必须重新登记饰面、重跑配色与阴影，
+    // 否则撤销回来的柜子颜色和投影会和删除前不一致。
+    if (group) collectFinishMaterials(group);
+    applyFinishPalette();
+    applyShadowFlags();
+  }
+
   // 选中时在地面画一块脚印，斜视下比细线框更醒目。
   const markerGeometry = new THREE.PlaneGeometry(1, 1);
   const markerFill = new THREE.MeshBasicMaterial({
@@ -845,10 +924,13 @@ export function renderStoreModel({
       f.y = item.y;
       f.rot = item.rot;
       f.removed = item.removed;
-      if (!group) continue;
-      group.position.copy(toWorld(f.x + f.w / 2, f.y + f.d / 2));
-      group.rotation.y = THREE.MathUtils.degToRad(f.rot);
-      group.visible = !f.removed;
+      // 删除时释放过资源：撤销/重做要把它按组件重新画出来。
+      if (!f.removed && !fixtureGroups.has(f)) rebuildFixture(f);
+      const live = fixtureGroups.get(f);
+      if (!live) continue;
+      live.position.copy(toWorld(f.x + f.w / 2, f.y + f.d / 2));
+      live.rotation.y = THREE.MathUtils.degToRad(f.rot);
+      live.visible = !f.removed;
     }
     for (const item of [...selection]) if (item.removed) selection.delete(item);
     if (!selection.has(edit.selected)) edit.selected = selection.size ? [...selection].at(-1) : null;
@@ -946,8 +1028,7 @@ export function renderStoreModel({
     pushHistory();
     for (const f of members) {
       f.removed = true;
-      const group = fixtureGroups.get(f);
-      if (group) group.visible = false;
+      releaseIfReplayable(f);
     }
     selection.clear();
     edit.selected = null;
@@ -964,8 +1045,7 @@ export function renderStoreModel({
     if (!f) return;
     pushHistory();
     f.removed = true;
-    const group = fixtureGroups.get(f);
-    if (group) group.visible = false;
+    releaseIfReplayable(f);
     if (edit.selected === f) selectFixture(null);
     publishFixtures();
     requestDraw();

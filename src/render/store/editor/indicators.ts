@@ -104,7 +104,7 @@ export function createIndicatorLayer({
     const front = (predicted.y + half.y - 749) / storeData.scale.y;
     const width = right - left;
     const depth = front - back;
-    const thickness = mmToUnitsX(70) / storeData.scale.x;
+    const thickness = mmToUnitsX(30) / storeData.scale.x;
     const place = (strip, x, z, sx, sz) => {
       strip.position.x = x; strip.position.z = z;
       strip.scale.set(sx, sz, 1);
@@ -146,7 +146,7 @@ export function createIndicatorLayer({
       minY = Math.min(minY, box.minY); maxY = Math.max(maxY, box.maxY);
     }
     if (!Number.isFinite(minX)) return;
-    const thickness = mmToUnitsX(40) / storeData.scale.x;
+    const thickness = mmToUnitsX(24) / storeData.scale.x;
     const left = (minX - 574) / storeData.scale.x;
     const right = (maxX - 574) / storeData.scale.x;
     const back = (minY - 749) / storeData.scale.y;
@@ -236,7 +236,7 @@ export function createIndicatorLayer({
   // 用贴地的细长面片而不是 1px 线，任何缩放下都看得清。
   const GUIDE_COLOR = '#d946ef';
   const guideMaterial = new THREE.MeshBasicMaterial({
-    color: GUIDE_COLOR, transparent: true, opacity: .9, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+    color: GUIDE_COLOR, transparent: true, opacity: .78, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
   });
   const guidePlane = new THREE.PlaneGeometry(1, 1);
   const guideVertical = new THREE.Mesh(guidePlane, guideMaterial);
@@ -248,47 +248,59 @@ export function createIndicatorLayer({
     strip.frustumCulled = false;
     scene.add(strip);
   }
-  const GUIDE_WIDTH = mmToUnitsX(60) / storeData.scale.x; // 60 mm 宽
+  // 20 mm：约 1.4 px（overview），够看清又不至于像一根粗条压住画面
+  const GUIDE_WIDTH = mmToUnitsX(20) / storeData.scale.x;
   const GUIDE_DEPTH = (1982 - (-484)) / storeData.scale.y;
   const GUIDE_SPAN = (1058 - 90) / storeData.scale.x;
   const GUIDE_CENTER_Z = 749 / storeData.scale.y - 749 / storeData.scale.y;
   const GUIDE_CENTER_X = 574 / storeData.scale.x - 574 / storeData.scale.x;
 
+  // 候选线带类型：边线只跟边线对齐、中心线只跟中心线对齐。
+  // 混着对齐（比如把中心吸到邻居边线上）会让构件一次跳半个身位，
+  // 手感和结果都不可预期，实测最大跳 116 mm。
   function guideCandidates() {
-    const xs = [90, 1058];
-    const ys = [-484, 1982];
+    const xs = [{value: 90, center: false}, {value: 1058, center: false}];
+    const ys = [{value: -484, center: false}, {value: 1982, center: false}];
     for (const other of storeData.fixtures) {
       if (other.removed || !isPlaced(other) || other === getSelected()) continue;
       const half = rotatedHalf(other);
       const cx = other.x + other.w / 2;
       const cy = other.y + other.d / 2;
-      xs.push(cx - half.x, cx, cx + half.x);
-      ys.push(cy - half.y, cy, cy + half.y);
+      xs.push({value: cx - half.x, center: false}, {value: cx, center: true}, {value: cx + half.x, center: false});
+      ys.push({value: cy - half.y, center: false}, {value: cy, center: true}, {value: cy + half.y, center: false});
     }
     return {xs, ys};
+  }
+
+  // 吸附滞回：已经吸住的线在 1.35 倍阈值内保持不动，避免两条线之间来回抖。
+  let holdX = null;
+  let holdY = null;
+  function bestLine(edges, lines, hold, threshold) {
+    let best = null;
+    for (const edge of edges) {
+      for (const line of lines) {
+        if (edge.center !== line.center) continue;
+        const distance = Math.abs(edge.value - line.value);
+        const sticky = hold !== null && line.value === hold;
+        if (distance > (sticky ? threshold * 1.35 : threshold)) continue;
+        const score = distance - (sticky ? threshold * .35 : 0);
+        if (!best || score < best.score) {
+          best = {delta: line.value - edge.value, line: line.value, score};
+        }
+      }
+    }
+    return best;
   }
 
   function alignToGuides(f, cx, cy, threshold) {
     const half = rotatedHalf(f);
     const {xs, ys} = guideCandidates();
-    let bestX = null;
-    let bestY = null;
-    for (const edge of [cx - half.x, cx, cx + half.x]) {
-      for (const line of xs) {
-        const distance = Math.abs(edge - line);
-        if (distance <= threshold && (!bestX || distance < bestX.distance)) {
-          bestX = {distance, delta: line - edge, line};
-        }
-      }
-    }
-    for (const edge of [cy - half.y, cy, cy + half.y]) {
-      for (const line of ys) {
-        const distance = Math.abs(edge - line);
-        if (distance <= threshold && (!bestY || distance < bestY.distance)) {
-          bestY = {distance, delta: line - edge, line};
-        }
-      }
-    }
+    const bestX = bestLine([
+      {value: cx - half.x, center: false}, {value: cx, center: true}, {value: cx + half.x, center: false},
+    ], xs, holdX, threshold);
+    const bestY = bestLine([
+      {value: cy - half.y, center: false}, {value: cy, center: true}, {value: cy + half.y, center: false},
+    ], ys, holdY, threshold);
     return {
       cx: cx + (bestX?.delta ?? 0),
       cy: cy + (bestY?.delta ?? 0),
@@ -298,6 +310,8 @@ export function createIndicatorLayer({
   }
 
   function drawGuides(guideX?: number, guideY?: number) {
+    holdX = guideX ?? null;
+    holdY = guideY ?? null;
     guideVertical.visible = guideX !== undefined;
     guideHorizontal.visible = guideY !== undefined;
     if (guideX !== undefined) {

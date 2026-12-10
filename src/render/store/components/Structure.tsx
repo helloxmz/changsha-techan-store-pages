@@ -13,7 +13,10 @@ export function StructureView({build, layer, name}: {
   const object = useMemo(() => build(layer), [layer, name]);
 
   useLayoutEffect(() => {
-    if (!object || !layer) return;
+    // build 可以返回 null（几何自己画进场景/图层）或数据对象；只有 Object3D 才需要挂载。
+    // 以前小仓库的工厂返回的是数据对象，被 add() 之后每页都会报一次
+    // "THREE.Object3D.add: object not an instance of THREE.Object3D"。
+    if (!object?.isObject3D || !layer) return;
     if (object.parent !== layer) layer.add(object);
     return () => { object.parent?.remove(object); };
   }, [object, layer]);

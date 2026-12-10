@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useRef, useSyncExternalStore} from 'react';
+import {useEffect, useState, useSyncExternalStore} from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 import {createModelControls, layers} from '../state/modelControls';
@@ -12,15 +12,13 @@ import '../styles/editor.css';
 function ModelPage({controls}: {controls: ModelControls}) {
   const state = useSyncExternalStore(controls.subscribe, controls.getSnapshot) as ModelState;
   const actions = controls.actions;
-  // 图层面板：窄屏（手机）默认收起，宽屏始终展开。用 JS 而不是 open 属性，
-  // 因为只有手机需要折叠头；同时避开不支持 ::details-content 的浏览器。
-  const fold = useRef(null);
-  useLayoutEffect(() => {
-    const wide = window.matchMedia('(min-width: 40.0625rem)');
-    const sync = () => {
-      if (fold.current) fold.current.open = wide.matches;
-    };
-    sync();
+  // 控制条：手机上默认全部收起，只留模型本身；桌面常驻展开。
+  // 用按钮 + aria-expanded 而不是 <details>，避免 ::details-content 的浏览器差异。
+  const wideQuery = '(min-width: 40.0625rem)';
+  const [toolsOpen, setToolsOpen] = useState(() => window.matchMedia(wideQuery).matches);
+  useEffect(() => {
+    const wide = window.matchMedia(wideQuery);
+    const sync = () => setToolsOpen(wide.matches);
     wide.addEventListener('change', sync);
     return () => wide.removeEventListener('change', sync);
   }, []);
@@ -60,7 +58,10 @@ function ModelPage({controls}: {controls: ModelControls}) {
   return (
 <main>
 <header><a className="home-link" href="?page=home"><span aria-hidden="true">←&nbsp;</span>返回门店首页</a><h1>{state.storeName || '门店'}</h1><p>{state.editing ? '布局编辑 · 改动写入本地草稿' : '3D 摆位模型'} <a href={'?page=plan&store=' + encodeURIComponent(state.storeName || '')}>查看平面图</a> <a href="?page=catalog">组件库</a></p></header>
-<div className="model-tools">
+<div className="model-tools" data-open={toolsOpen ? 'true' : 'false'}>
+<button type="button" className="model-tools-toggle" aria-expanded={toolsOpen} aria-controls="model-tools-body"
+  onClick={() => setToolsOpen(open => !open)}>视图与配色</button>
+<div className="model-tools-body" id="model-tools-body">
 <div className="toolbar" role="group" aria-label="模型视图">
 <SpatialAnchors controls={controls} disabled={!state.ready || state.busy} captureId={state.anchorCaptureId} />
 <label htmlFor="finish-palette">装修配色</label>
@@ -81,8 +82,6 @@ function ModelPage({controls}: {controls: ModelControls}) {
 <span role="status">{state.backend && '渲染器：' + state.backend}</span>
 <span role="status">{state.message}</span>
 </div>
-<details className="tools-fold" ref={fold}>
-<summary>图层与配色</summary>
 <div className="toolbar toolbar-secondary">
 <div className="toolbar-group" role="group" aria-label="模型图层">
 {Object.entries(layers).map(([id, label]) =>
@@ -94,7 +93,7 @@ function ModelPage({controls}: {controls: ModelControls}) {
 </div>
 <FinishPresetEditor controls={controls} state={state} />
 </div>
-</details>
+</div>
 </div>
 <div className={state.editing ? 'workspace workspace--editing' : 'workspace'}
   onDragOver={event => {

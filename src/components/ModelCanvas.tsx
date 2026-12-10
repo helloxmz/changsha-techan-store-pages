@@ -25,7 +25,9 @@ export async function mountModelCanvas({renderer, scene, camera, host, dpr, rend
       scene,
       camera,
       dpr,
-      shadows: renderer.shadowMap.enabled ? {type: renderer.shadowMap.type} : false,
+      // 必须传对象而不是布尔值：R3F 收到布尔值会把 shadowMap.type 强制改成
+      // PCFSoftShadowMap（three 已移除），WebGPU 下每个预览页都会刷一条警告。
+      shadows: {enabled: renderer.shadowMap.enabled, type: renderer.shadowMap.type},
       size: {width: host.clientWidth, height: host.clientHeight, top: 0, left: 0},
       frameloop: 'never',
       flat: true,
