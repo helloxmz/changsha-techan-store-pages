@@ -63,6 +63,22 @@ for (const [name, path, expect] of pages) {
   check(`${name}无 JS 异常`, errors.length === 0, errors[0] ?? '');
 }
 
+// 平面图分层：按钮由数据生成（底标高），点了要能把其它层淡显
+await send('Page.navigate', {url: BASE + '/?page=plan&store=' + encodeURIComponent('长沙黄兴广场沃尔玛侧街店')});
+await sleep(3500);
+const layerInfo = await evalJs(`(() => {
+  const buttons = [...document.querySelectorAll('#layer-switch button')];
+  return JSON.stringify({total: buttons.length, labels: buttons.map(b => b.textContent).slice(0, 6)});
+})()`).then(JSON.parse).catch(() => ({total: 0, labels: []}));
+check('平面图有分层切换', layerInfo.total >= 2, `${layerInfo.total} 个：${layerInfo.labels.join(' / ')}`);
+const ghosted = await evalJs(`(() => {
+  const buttons = [...document.querySelectorAll('#layer-switch button')];
+  const target = buttons.find(b => b.textContent.includes('0.70')) ?? buttons[buttons.length - 1];
+  target?.click();
+  return document.querySelectorAll('#store-layout g.plan-ghost').length;
+})()`);
+check('选层后其它层淡显', ghosted > 0, `淡显 ${ghosted} 组`);
+
 check('每个页面模块都 import 了样式表', unstyled.length === 0, unstyled.join(', '));
 
 // 组件库缩略图：缩略图引擎在 src/lib/thumbnails.ts，重构后必须仍能出图

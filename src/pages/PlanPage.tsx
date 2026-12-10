@@ -18,6 +18,7 @@ function PlanPage() {
 </header>
 <div className="layout"><section className="canvas" aria-label="平面图">
 <div className="controls"><label><input id="dim" type="checkbox" defaultChecked /> 总尺寸</label><span role="group" aria-label="尺寸标注"><label><input type="radio" name="mode" value="fixtures" defaultChecked /> 柜体尺寸</label> <label><input type="radio" name="mode" value="aisles" /> 过道尺寸</label></span><label><input id="names" type="checkbox" defaultChecked /> 显示组件名称</label><label><input id="services-toggle" type="checkbox" defaultChecked /> 插座与监控</label><label><input id="ceiling-layout-toggle" type="checkbox" /> 灯轨与吊牌</label><label>原图叠加 <input id="blend" type="range" min="0" max="100" defaultValue="0" /><output id="percent">0%</output></label></div>
+<div className="layer-switch" id="layer-switch" role="group" aria-label="按离地高度分层"></div>
 <p className="plan-scroll-hint">平面图按桌面尺度显示，左右滑动查看；双指可进一步放大。</p>
 <div className="sheet" id="sheet"><svg id="plan" role="img" aria-label="V16 二维平面设计，卷帘门在下方" xmlns="http://www.w3.org/2000/svg" width="2068" height="2980" viewBox="0 -648 2068 2980">
   <rect x="0" y="-648" width="2068" height="2980" fill="#f8f7f0"/>

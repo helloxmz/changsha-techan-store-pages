@@ -80,8 +80,14 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
     const deg = Number(item.rot) || 0;
     const cx = x + w / 2;
     const cy = y + d / 2;
+    // 每个构件都包一层带 data-level 的组：分层切换靠它筛，旋转矩阵也挂在这层。
+    const level = Number(item.baseElevation) || 0;
     const turn = parent => {
-      if (!deg) return parent;
+      if (!deg) {
+        const plain = svg(parent, 'g', {});
+        plain.setAttribute('data-level', String(level));
+        return plain;
+      }
       const rad = deg * Math.PI / 180;
       const cos = Math.cos(rad);
       const sin = Math.sin(rad);
@@ -97,7 +103,9 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
       const d = cos;
       const e = cx - (a * cx + c * cy);
       const f = cy - (b * cx + d * cy);
-      return svg(parent, 'g', {transform: `matrix(${a} ${b} ${c} ${d} ${e} ${f})`});
+      const rotated = svg(parent, 'g', {transform: `matrix(${a} ${b} ${c} ${d} ${e} ${f})`});
+      rotated.setAttribute('data-level', String(level));
+      return rotated;
     };
     const outlineLayer = turn(outlines);
     const markerLayer = turn(markers);
@@ -279,6 +287,47 @@ export function renderPlan(storeData: StoreData, componentCatalog: ComponentReco
   }
   element('names').addEventListener('change', showNames);
   showNames();
+  // —— 分层：按「离地高度」把平面图切片 ——
+  // 层高从数据里取（每个构件解析后的 baseElevation），不写死阈值：
+  // 换一家店、改了柜子上墙高度，这里自动跟着变。
+  const levels = [...new Set(storeData.fixtures
+    .filter(item => !item.removed)
+    .map(item => Math.round((Number(item.baseElevation) || 0) * 100) / 100))]
+    .sort((a, b) => a - b);
+  const layerSwitch = element('layer-switch');
+  function applyLayer(level) {
+    for (const group of document.querySelectorAll('#store-layout g[data-level]')) {
+      const ghost = level !== null && Number(group.getAttribute('data-level')) !== level;
+      group.classList.toggle('plan-ghost', ghost);
+    }
+    for (const host of document.querySelectorAll('#hotspots g[data-level]')) {
+      const ghost = level !== null && Number(host.getAttribute('data-level')) !== level;
+      host.classList.toggle('plan-ghost', ghost);
+    }
+    for (const button of layerSwitch.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String((button.dataset.level ?? '') === (level === null ? '' : String(level))));
+    }
+  }
+  function layerButton(label, level) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.dataset.level = level === null ? '' : String(level);
+    button.addEventListener('click', () => applyLayer(level));
+    layerSwitch.append(button);
+    return button;
+  }
+  layerButton('全部叠加', null);
+  for (const level of levels) {
+    const count = storeData.fixtures.filter(item => !item.removed
+      && Math.round((Number(item.baseElevation) || 0) * 100) / 100 === level).length;
+    // 标签直接写清"这一层的构件离地多高"，不猜它是底柜还是上柜。
+    layerButton(level === 0 ? `落地 ${count} 件` : `离地 ${level.toFixed(2)} m ${count} 件`, level);
+  }
+  // 说明分层依据，避免误以为是"高度区间"
+  layerSwitch.dataset.hint = '按构件离地高度（底标高）分组';
+  applyLayer(null);
+
   const tip = element('component-tip');
   for (const rect of document.querySelectorAll('#hotspots :is(rect,polygon)')) {
     function showTip() {

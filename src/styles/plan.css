@@ -88,6 +88,26 @@ aside ul { padding-inline-start: 1.2rem; margin-block: var(--sp-2); }
 #component-tip span { display: block; }
 #component-tip .size { font-size: 1rem; font-weight: 700; color: #fff; }
 
+/* —— 分层切换：按离地高度切片 —— */
+.layer-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-block-end: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+.layer-switch button {
+  min-block-size: 30px;
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+/* 不在当前层的构件：淡显但保留位置，方便对照上下关系；也不接受点击。 */
+#store-layout g.plan-ghost,
+#hotspots g.plan-ghost { opacity: .16; }
+#hotspots g.plan-ghost [data-fixture] { pointer-events: none; }
+
 /* 平面图标注字号是 16–21 个 SVG 单位，SVG 宽 2068。压到手机宽度（约 374px）后
    标注只有 3.6px，等于不可读。手机上改为保持桌面尺度横向滑动：
    1040px 时标注约 10px，与桌面一致。 */
