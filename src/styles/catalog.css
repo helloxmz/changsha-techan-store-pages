@@ -71,23 +71,30 @@ input[type="color"] { width: 3rem; padding: .24rem; }
 .component-card .card-caption { padding-bottom: .45rem; }
 .component-name { border: 0; min-height: 40px; padding: 0; text-align: left; }
 .component-name:hover { background: transparent; text-decoration: underline; text-underline-offset: .2em; }
-.component-card .inline-model {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+/* 列表卡片不挂 3D：预览区是静态规格块，整块就是"打开详情"的按钮。
+   3D 只在详情弹窗里加载，列表里同时只跑一个渲染上下文。 */
+.card-preview--static {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: .18rem;
+  padding: .7rem .5rem;
   border: 0;
-  border-radius: 0;
+  border-radius: .4rem .4rem 0 0;
+  background: #f3f4eb;
+  color: #3d5449;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
 }
-.inline-model[data-ready="false"] { visibility: hidden; }
-.inline-preview-action {
-  position: absolute;
-  bottom: .5rem;
-  right: .5rem;
-  padding: .3rem .55rem;
-  background: #fffdf6;
-  border-radius: .35rem;
-}
+/* 静态块只有三行字，不需要 1:1 那么高：扁一点，一屏能多放一行卡片。
+   选择器要和 `.card--preview > .card-preview` 同级同权重才盖得住。 */
+.card--preview > .card-preview--static { aspect-ratio: 16 / 10; }
+.card-preview--static:hover { background: #eaeee1; }
+.card-preview--static:focus-visible { outline: 2px solid #254b3c; outline-offset: -2px; }
+.card-preview-kind { font-size: .82rem; font-weight: 650; letter-spacing: .02em; }
+.card-preview-spec { font-size: .95rem; font-variant-numeric: tabular-nums; color: #234638; }
+.card-preview-hint { font-size: .76rem; color: #64796d; }
 
 /* 手机端：两列卡片。单列时 15 个组件要滚 6000px 以上，首屏几乎看不到清单。
    同时收紧头部，让第一张卡片落在首屏内。 */
@@ -102,22 +109,8 @@ input[type="color"] { width: 3rem; padding: .24rem; }
   .card-caption .name, .component-name, .product-name { font-size: .95rem; }
   .spec { font-size: .78rem; }
   .card-dimensions { font-size: .78rem; }
-  .inline-preview-action { bottom: .35rem; right: .35rem; padding: .25rem .4rem; font-size: .75rem; }
   iframe { height: clamp(12rem, 38vh, 20rem); }
   dialog { width: calc(100% - 1rem); padding: 1rem; }
   /* 关闭按钮在窄屏会被 flex 压窄成竖排两行 */
   dialog button { white-space: nowrap; flex: none; }
-}
-
-/* 缩略图未就绪时的占位：转圈 + 文字，和模型页的加载态保持一致 */
-.card-preview > span, .card-preview > p[role="status"] {
-  display: grid; justify-items: center; gap: 8px; margin: 0;
-}
-.card-preview > span::before, .card-preview > p[role="status"]::before {
-  content: ''; width: 22px; height: 22px; border: 2px solid #d2dbcd; border-top-color: #4c6155;
-  border-radius: 50%; animation: card-spin .9s linear infinite;
-}
-@keyframes card-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .card-preview > span::before, .card-preview > p[role="status"]::before { animation: none; border-top-color: #d2dbcd; }
 }

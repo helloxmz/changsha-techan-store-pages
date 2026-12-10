@@ -243,11 +243,10 @@ src/
   pages/        Home · ModelPage · PlanPage · Catalog（每个 Vite 入口一个页面，只做布局与状态绑定）
   components/   ModelCanvas（R3F 画布）
     editor/     编辑器面板：LayoutEditor · FinishPresetEditor · SpatialAnchors
-    catalog/    组件库卡片与详情：Card · InlinePreview · ComponentDetail
-    home/       首页门店卡：StorePreview
+    catalog/    组件库卡片与详情：Card（静态规格块）· ComponentDetail（弹窗里的 3D）
   state/        modelControls（模型页状态容器，页面与场景通过它交换状态）
   styles/       每个页面或组件模块一份 CSS，由对应模块 import
-  lib/          跨模块工具：dev-guard、thumbnails（缩略图队列与缓存）
+  lib/          跨模块工具：dev-guard、previewUrls（预览页地址与尺寸文本）
   entry/        单入口分发后的页面入口：model（3D）、plan（平面）
   render/       Three.js 层：browserEntry、enhancement、spatialAnchors
     store/      storeScene、planDrawing、storeLayoutGeometry、editor/、structure/、components/
@@ -260,12 +259,12 @@ data/store-design.sqlite   ← 仓库根，唯一的数据库文件
 - 新增页面放 `pages/`，新增面板或画布组件放 `components/`（编辑器相关进 `components/editor/`），状态容器放 `state/`，样式放 `styles/`。不要在 `src/` 根目录再加业务文件。
 - 扩展名按内容定：**含 JSX 的用 `.tsx`，其余用 `.ts`**。`src/App.ts` 只做动态 import 分发、不含 JSX，所以是 `.ts`；页面与组件都是 `.tsx`。
 - 单文件职责：页面只做布局与状态绑定；交互逻辑放组件；状态与动作放 `state/`。`ModelPage.jsx` 曾把状态容器、三个面板和页面写在同一个 500 行文件里，`Catalog.jsx` 曾同时装着缩略图引擎和三个组件，均已按此拆分。
-- 改目录或改样式后必须跑第 8 套「页面冒烟」：模型页回归全过也可能别的页面已经白屏或缩略图不生成。
+- 改目录或改样式后必须跑第 8 套「页面冒烟」：模型页回归全过也可能别的页面已经白屏。
 - 跨目录引用注意相对深度：`pages/**`、`components/**`、`domain/**` 引用 `data/` 都是 `../../`，`components/*/**` 与 `render/store/**` 是 `../../../`，`render/store/editor/**` 是 `../../../../`。
 - 门店相关页面不再按门店分目录：样式与逻辑共用一份，差异全部来自 SQLite。加门店只插数据，不要新建目录。
 - 业务数据不写进 JS：商品清单已从早期的产品清单文件迁入 `products` 表，页面用 `loadProducts()` 读；以后新增同类数据照此办理（见「数据归属」）。
 - **数据库放仓库根的 `data/store-design.sqlite`**，代码与运行时（`readData.ts`、`colorScheme.ts`、`vendor/sql-wasm`）在 `src/data/`。理由：这份 sqlite 是会被每次发布改写的二进制数据，放在 `src/` 会让源码目录出现二进制 diff。它由 `new URL('../../data/store-design.sqlite', import.meta.url)` 引用，构建时仍作为哈希资源产出（`dist/assets/store-design-*.sqlite`）。
-- 改数据位置时**四处必须同步**：`src/data/readData.ts` 的 fetch、发布流程的仓库路径（当前 `data/store-design.sqlite`）、`vite.config.js` 写回中间件、`src/lib/thumbnails.ts` 的缓存键 URL。
+- 改数据位置时**三处必须同步**：`src/data/readData.ts` 的 fetch、发布流程的仓库路径（当前 `data/store-design.sqlite`）、`vite.config.js` 写回中间件。（`src/lib/thumbnails.ts` 已随列表卡片去 3D 一并删除，不再有第四处缓存键。）
 
 ## React 与 React Three Fiber 开发参考
 
@@ -279,8 +278,9 @@ data/store-design.sqlite   ← 仓库根，唯一的数据库文件
 
 - 页面和表单由 React 管理。`src/pages/ModelPage.tsx` 与 `src/state/modelControls.ts` 通过状态和动作接口管理视角、配色、图层、写实增强、布局编辑（选中与多选、对齐、撤销、数值定位）及工具栏提示。场景需要更新店内总高等标签时，走同一状态接口，避免用 DOM 查询或直接修改 React 管理的节点。
 - `src/components/ModelCanvas.tsx` 负责 R3F 画布和按需绘制。Three.js 模块负责几何、材质、相机拖动、缩放与拾取。相机拖动和逐帧数据留在渲染层。保留 WebGPU 优先和 DPR 上限 2。
-- 首页使用惰性加载的 iframe，门店卡片进入视口后自动显示交互式 3D。组件缩略图按数据库资源版本、门店、组件 ID 和样式在当前页面会话内缓存。筛选后重新显示同一组件时复用缓存，样式变化使用对应的新预览。
-- 保留 SQLite 读取、草稿保存与发布流程（含 `fixtures` 与 `component_usage` 的草稿写入）。涉及共享场景、布局或预览时，验收首页自动预览、完整模型、平面图、产品库、组件详情和缩略图。分别记录构建和浏览器实测结果。
+- **列表页不加载 3D**：首页只列门店入口（名称 + 平面/模型/编辑三个链接），组件库与产品库的卡片是静态规格块（类别 / 尺寸 / 引用处数）。3D 只在「点开卡片后的详情弹窗」里渲染，一次只跑一个渲染上下文——几十张卡各开一个 WebGPU 设备代价过高。
+- 组件详情用 iframe 打开 `?page=model&store=<店>&component-preview=<组件ID>`，详情里可拖动旋转、调配色；首页与列表页现在没有任何 iframe/canvas。
+- 保留 SQLite 读取、草稿保存与发布流程（含 `fixtures` 与 `component_usage` 的草稿写入）。涉及共享场景或布局时，验收完整模型、平面图、首页列表入口、组件库/产品库卡片（应为静态、无 3D）、以及详情弹窗里的 3D 预览。分别记录构建和浏览器实测结果。
 
 ## 风格材质 JSON 到 R3F
 

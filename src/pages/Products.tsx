@@ -1,4 +1,4 @@
-import {lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {lazy, Suspense, useLayoutEffect, useRef, useState} from 'react';
 import '../lib/dev-guard';
 import type {Product} from '../types';
 import {createRoot} from 'react-dom/client';
@@ -33,25 +33,6 @@ function PreviewDialog({product, onClose}: {product: Product; onClose: () => voi
   </dialog>;
 }
 
-function CardModel({product}) {
-  const frame = useRef(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      observer.disconnect();
-      setVisible(true);
-    }, {rootMargin: '100px'});
-    observer.observe(frame.current);
-    return () => observer.disconnect();
-  }, []);
-
-  return <div className="card-preview card-model" ref={frame}>
-    {visible && <Suspense fallback={<p role="status">载入 3D 模型…</p>}>
-      <ProductPreview product={product} compact />
-    </Suspense>}
-  </div>;
-}
 function ProductList({products}: {products: Product[]}) {
   const categories = [...new Set(products.map(product => product.category))];
   const [preview, setPreview] = useState(null);
@@ -70,7 +51,7 @@ function ProductList({products}: {products: Product[]}) {
         <a href="?page=catalog">门店组件库</a>
       </nav>
       <h1>产品组件库</h1>
-      <p>有 3D 预览的卡片可直接拖动旋转，点击商品名称查看详情。</p>
+      <p>点击卡片查看详情：有 3D 模型的商品可以在详情里拖动旋转。列表不加载 3D。</p>
     </header>
 
     <section aria-label="产品组件">
@@ -93,9 +74,13 @@ function ProductList({products}: {products: Product[]}) {
       </div>
       <ul id="catalog" aria-label="产品组件列表">{matches.map(product => <li key={product.id}>
         <article className="card card--preview product-card">
-          {modelIds.has(product.id)
-            ? <CardModel product={product} />
-            : <div className="card-preview">暂无商品图片</div>}
+          {/* 列表不加载 3D：几十张卡各开一个 WebGPU 上下文太重，3D 只在详情弹窗里跑。 */}
+          <button className="card-preview card-preview--static" type="button" aria-haspopup="dialog"
+            onClick={() => setPreview(product)} aria-label={'查看 ' + product.name + ' 的详情'}>
+            <span className="card-preview-kind">{product.category}</span>
+            <span className="card-preview-spec">{product.form || '规格待补录'}</span>
+            <span className="card-preview-hint">{modelIds.has(product.id) ? '详情可拖动旋转 3D' : '暂无 3D 模型'}</span>
+          </button>
           <footer className="card-caption">
             <button className="name product-name" type="button" aria-haspopup="dialog" onClick={() => setPreview(product)}>
               {product.name}

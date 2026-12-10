@@ -75,17 +75,21 @@ const catalogStyle = await evalJs(`JSON.stringify({
 })`).then(JSON.parse).catch(() => ({display: '', listStyle: ''}));
 check('组件库样式生效', catalogStyle.display === 'grid' && catalogStyle.listStyle === 'none',
   `#catalog display=${catalogStyle.display} list-style=${catalogStyle.listStyle}`);
+// 列表卡片不再渲染 3D（也不再有缩略图 iframe）：几十张卡各开一个渲染上下文太重。
+// 3D 只在点开卡片后的详情里出现，这里把这条边界钉死。
 for (let i = 0; i < 3; i++) {
   await evalJs(`document.querySelectorAll('.component-card')[${i}]?.scrollIntoView({block:'center'})`);
-  await sleep(2800);
+  await sleep(1200);
 }
-const thumbs = await evalJs(`JSON.stringify({
+const cards = await evalJs(`JSON.stringify({
   cards: document.querySelectorAll('.component-card').length,
-  images: [...document.querySelectorAll('.card-preview img')].filter(img => img.src.startsWith('data:image/png')).length,
-  failed: [...document.querySelectorAll('.card-preview span')].filter(s => s.textContent.includes('暂不可用')).length,
+  threeD: document.querySelectorAll('.component-card iframe, .component-card canvas').length,
+  staticBlocks: document.querySelectorAll('.card-preview--static').length,
 })`).then(JSON.parse);
-check('组件库缩略图能生成', thumbs.images >= 3 && thumbs.failed === 0,
-  `${thumbs.images}/${thumbs.cards} 张，失败 ${thumbs.failed}`);
+check('组件库列表不加载 3D', cards.cards > 0 && cards.threeD === 0,
+  `${cards.cards} 张卡，3D 元素 ${cards.threeD} 个`);
+check('组件库卡片是静态规格块', cards.staticBlocks === cards.cards,
+  `${cards.staticBlocks}/${cards.cards}`);
 
 // 组件详情与交互预览曾因缺少 import（useRef/previewUrl/useState）而崩溃，回归必须覆盖到
 await send('Page.navigate', {url: BASE + '/?page=catalog'});
@@ -105,6 +109,18 @@ const detail = await evalJs(`JSON.stringify({
 check('组件详情能打开', opened === 'clicked' && detail.dialog,
   `card=${opened} dialog=${detail.dialog}`);
 check('组件详情无 JS 异常', errors.length === 0, errors[0] ?? '');
+const detailThree = await evalJs(`JSON.stringify({
+  frames: document.querySelectorAll('dialog[open] iframe').length,
+  src: (document.querySelector('dialog[open] iframe')?.getAttribute('src') ?? ''),
+})`).then(JSON.parse).catch(() => ({frames: 0, src: ''}));
+check('组件详情里才有 3D 预览', detailThree.frames > 0 && detailThree.src.includes('component-preview'),
+  `iframe ${detailThree.frames} 个，src ${detailThree.src.slice(0, 40)}`);
+
+// 首页只列门店入口，不内嵌 3D
+await send('Page.navigate', {url: BASE + '/'});
+await sleep(3000);
+const homeFrames = await evalJs(`document.querySelectorAll('.stores iframe').length`);
+check('首页不内嵌 3D 预览', homeFrames === 0, `iframe ${homeFrames} 个`);
 
 const failed = results.filter(ok => !ok).length;
 console.log(`\n结果：${results.length - failed}/${results.length} 通过`);

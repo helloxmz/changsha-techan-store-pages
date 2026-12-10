@@ -1,6 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
-import {InlinePreview} from './InlinePreview';
-import {getThumbnail, sizeOf} from '../../lib/thumbnails';
+import {sizeOf} from '../../lib/previewUrls';
 
 import type {ComponentRecord} from '../../types';
 
@@ -9,53 +7,33 @@ type UsageMap = Record<string, string[]>;
 
 interface CardProps {
   component: ComponentRecord;
-  store: string;
   usage: UsageMap;
   onSelect: (id: string) => void;
-  isInteractive: boolean;
-  onActivate: (id: string) => void;
 }
 
-export function Card({component, store, usage, onSelect, isInteractive, onActivate}: CardProps) {
-  const row = useRef(null);
-  const [image, setImage] = useState();
-  const {id, name, category, style} = component;
-  useEffect(() => {
-    let active = true;
-    setImage(undefined);
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      observer.disconnect();
-      getThumbnail(store, id, style, () => active).then(image => {
-        if (active) setImage(image);
-      }, () => {
-        if (active) setImage(null);
-      });
-    }, {rootMargin: '250px'});
-    observer.observe(row.current);
-    return () => {
-      active = false;
-      observer.disconnect();
-    };
-  }, [store, id, style]);
+/**
+ * 组件库卡片：只做信息展示，不挂 3D。
+ * 列表里有几十张卡，每张都开一个 3D 上下文（WebGPU 设备 + wasm 之外还有材质/几何）
+ * 代价很高；3D 只在详情弹窗里按需加载，一次只跑一个。
+ */
+export function Card({component, usage, onSelect}: CardProps) {
+  const {id, name, category, kind} = component;
   const quantity = Object.values(usage).reduce((sum, placements) => sum + placements.length, 0);
-  return <li ref={row}>
+  const stores = Object.keys(usage).length;
+  return <li>
     <article className="card card--preview component-card">
-      <div className="card-preview" onPointerEnter={event => {
-        if (event.pointerType === 'mouse') onActivate(id);
-      }}>
-        {image ? <img src={image} alt="" /> : <span>{image === null ? '缩略图暂不可用' : '载入缩略图…'}</span>}
-        {isInteractive
-          ? <InlinePreview store={store} component={component} />
-          : <button className="inline-preview-action" type="button" onClick={() => onActivate(id)}
-              aria-label={'开启 ' + name + ' 的 3D 预览'}>拖动旋转</button>}
-      </div>
+      {/* 整块预览区就是"打开详情"的点击目标：卡片里没有可交互的 3D，不必区分点了哪里。 */}
+      <button className="card-preview card-preview--static" type="button" aria-haspopup="dialog"
+        onClick={() => onSelect(id)} aria-label={'查看 ' + name + ' 的详情与 3D 预览'}>
+        <span className="card-preview-kind">{category}</span>
+        <span className="card-preview-spec">{sizeOf(component)} m</span>
+        <span className="card-preview-hint">{quantity ? `用于 ${stores} 家门店 · ${quantity} 处` : '暂无引用'}</span>
+      </button>
       <footer className="card-caption">
         <button className="name component-name" type="button" aria-haspopup="dialog" onClick={() => onSelect(id)}>{name}</button>
-        <span className="spec">{category}</span>
+        <span className="spec">{kind ?? category}</span>
         <span className="spec card-dimensions">{sizeOf(component)} m · {quantity} 处引用</span>
       </footer>
     </article>
   </li>;
 }
-

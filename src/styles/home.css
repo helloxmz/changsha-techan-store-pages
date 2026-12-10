@@ -26,12 +26,10 @@
       border-radius: .75rem;
       background: #fffdf6;
     }
-    .store-preview {
-      display: block;
-      width: 100%;
-      height: clamp(17rem, 46vw, 27rem);
-      border: 0;
-      background: #f0f1e8;
+    .store-hint {
+      margin: .15rem 0 .5rem;
+      color: #64796d;
+      font-size: .88rem;
     }
     .store-details {
       display: flex;

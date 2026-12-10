@@ -14,7 +14,6 @@ function Catalog() {
   const [search, setSearch] = useState('');
   const [categories, setCategories] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [activePreview, setActivePreview] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
@@ -56,7 +55,7 @@ function Catalog() {
       <header>
         <nav aria-label="组件库导航"><a href="?page=home">← 返回门店首页</a></nav>
         <h1>门店组件库</h1>
-        <p>在卡片预览区拖动旋转，点击组件名称查看详情和配色。</p>
+        <p>点击卡片查看详情：详情弹窗里可以拖动旋转 3D、调整配色。列表不加载 3D 模型。</p>
       </header>
       <div className="filters">
         <label>搜索组件<input id="search" type="search" placeholder="名称、组件 ID 或门店"
@@ -74,9 +73,8 @@ function Catalog() {
       </div>
       {error && <p role="alert">无法读取 SQLite 数据。请刷新页面重试。</p>}
       <ul id="catalog" aria-label="组件列表">{visible?.map(component =>
-        <Card key={component.id} component={component} store={store} usage={usage[component.id] ?? {}}
-          isInteractive={!detail && activePreview === component.id} onActivate={setActivePreview}
-          onSelect={id => { setActivePreview(null); setSelected(id); }} />)}</ul>
+        <Card key={component.id} component={component} usage={usage[component.id] ?? {}}
+          onSelect={setSelected} />)}</ul>
     </main>
     {detail && <ComponentDetail key={detail.id} component={detail} store={store} usage={usage[detail.id] ?? {}}
       busy={busy} onClose={() => setSelected(null)} onSave={save} />}

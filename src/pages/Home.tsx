@@ -1,7 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {listStores, readDraft, discardDraft, publishDatabase} from '../data/readData';
-import {StorePreview} from '../components/home/StorePreview';
 import '../styles/home.css';
 import '../lib/dev-guard';
 
@@ -80,10 +79,11 @@ function Home() {
     <section className="stores" aria-label="门店列表">
       {stores.map((name, index) => {
         const query = '?store=' + encodeURIComponent(name);
+        // 首页只列门店入口，不内嵌 3D：进模型页才加载渲染器与模型。
         return <article key={name}>
-          <StorePreview name={name} />
           <div className="store-details">
             <h2 id={'store-' + index}>{name}</h2>
+            <p className="store-hint">3D 模型与平面图在进入后加载。</p>
             <nav aria-labelledby={'store-' + index}>
               <a href={query + '&page=plan'}>平面设计 <span aria-hidden="true">→</span></a>
               <a className="model" href={query + '&page=model'}>完整 3D 模型 <span aria-hidden="true">→</span></a>

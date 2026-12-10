@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {modelUrl, previewUrl, sizeOf} from '../../lib/thumbnails';
+import {modelUrl, previewUrl, sizeOf} from '../../lib/previewUrls';
 import type {ComponentRecord} from '../../types';
 
 interface DetailProps {
