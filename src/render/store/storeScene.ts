@@ -684,11 +684,35 @@ export function renderStoreModel({
     }
   }
 
+  // 视野下限要按「真正要装下的东西」算：门店轮廓 + 所有构件（招牌在门头外侧，
+  // 只按门店轮廓取景会把它裁掉，手机竖屏尤其明显）。
+  function contentHalfSpan() {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const add = (x, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    };
+    for (const [x, y] of storeData.footprint ?? []) add(x, y);
+    for (const f of storeData.fixtures) {
+      if (f.removed) continue;
+      add(f.x, f.y);
+      add(f.x + (f.w || 0), f.y + (f.d || 0));
+    }
+    if (!Number.isFinite(minX)) return 0;
+    // 半对角线（米）：斜视下水平/垂直两个方向都要装得下，用对角线最稳
+    const halfX = (maxX - minX) / 2 / storeData.scale.x;
+    const halfY = (maxY - minY) / 2 / storeData.scale.y;
+    return Math.hypot(halfX, halfY);
+  }
+
+  // 第 5 位 fitAll：这个视角是否要"装下全店（含门头外的招牌）"。
+  // 入口/店尾是特写，保持各自的近景 span，不能被整店取景顶掉。
   const views = {
-    overview:[.63,.98,11.8,.5],
-    entrance:[.055,.025,4.85,1.56],
-    rear:[Math.PI+.23,.72,10,.5],
-    top:[0,Math.PI/2-.002,11.7,.55]
+    overview:[.63,.98,11.8,.5,true],
+    entrance:[.055,.025,4.85,1.56,false],
+    rear:[Math.PI+.23,.72,10,.5,false],
+    top:[0,Math.PI/2-.002,11.7,.55,true]
   };
   const savedSettings = modelPreferences.settings;
   let angle,elevation,span,focusY,currentView;
@@ -795,7 +819,14 @@ export function renderStoreModel({
     [angle,elevation,span,focusY]=views[view];
     panOffset.set(0,0,0);
     tip.hidden=true;
-    span = Math.max(span,4.8/(host.clientWidth/host.clientHeight));
+    // 竖屏时水平视野 = span × (w/h)，所以垂直 span 至少要 2×半对角 / 宽高比。
+    // 原来的常量 4.8 是按本店门店轮廓估的，装不下门头外的招牌（实测手机端差 0.2 m 就被裁）。
+    if (views[view]?.[4]) {
+      const radius = contentHalfSpan();
+      const ratio = host.clientWidth / host.clientHeight || 1;
+      const needed = radius > 0 ? (radius * 2 * 1.04) / Math.min(1, ratio) : 4.8;
+      span = Math.max(span, needed);
+    }
     controls.update({view});
     draw();
   }
